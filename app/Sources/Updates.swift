@@ -256,7 +256,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }
         let team = (Bundle.main.infoDictionary?["TeamIdentifierHint"] as? String) ?? currentTeam() ?? ""
-        let text = "anchor apple generic and identifier \"com.gourneau.ProteusMac\" and certificate leaf[subject.OU] = \"\(team)\""
+        let text = "anchor apple generic and identifier \"com.gourneau.InputParty\" and certificate leaf[subject.OU] = \"\(team)\""
         var requirement: SecRequirement?
         guard !team.isEmpty, SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess else { return false }
         return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate), requirement) == errSecSuccess

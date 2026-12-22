@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func takeOver(tries: Int = 0) {
         let me = NSRunningApplication.current
         let age = { (a: NSRunningApplication) in (a.launchDate ?? .distantPast, a.processIdentifier) }
-        let older = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.gourneau.ProteusMac")
+        let older = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.gourneau.InputParty")
             .filter { $0.processIdentifier != me.processIdentifier && !$0.isTerminated && age($0) < age(me) }
         guard !older.isEmpty else { start(); return }
         if tries == 0 { older.forEach { $0.terminate() } }

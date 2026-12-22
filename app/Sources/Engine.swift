@@ -24,9 +24,9 @@ import IOKit
 import IOKit.hid
 import os
 
-/// What the app is doing, for Console.app (subsystem com.gourneau.ProteusMac):
-/// `log stream --predicate 'subsystem == "com.gourneau.ProteusMac"'`.
-let appLog = Logger(subsystem: "com.gourneau.ProteusMac", category: "engine")
+/// What the app is doing, for Console.app (subsystem com.gourneau.InputParty):
+/// `log stream --predicate 'subsystem == "com.gourneau.InputParty"'`.
+let appLog = Logger(subsystem: "com.gourneau.InputParty", category: "engine")
 
 let byowaveVendor = 0x366C
 let proteusHIDProduct = 0x0006

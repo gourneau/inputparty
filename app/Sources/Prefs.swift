@@ -403,8 +403,7 @@ final class Prefs: ObservableObject {
         for key in Self.factory.keys where !Self.notShared.contains(key) {
             if let value = d.object(forKey: key) { settings[key] = value }
         }
-        // "app" is still the old name: it marks the format, and 1.15 and earlier look for it.
-        var file: [String: Any] = ["app": "Proteus Mac", "exportedBy": "InputParty", "format": 1, "settings": settings,
+        var file: [String: Any] = ["app": "InputParty", "format": 1, "settings": settings,
                                    "gipDefaultsAdded": d.bool(forKey: "gipDefaultsAdded")]
         for (key, value) in [("layers", try? JSONEncoder().encode(layers)), ("remaps", try? JSONEncoder().encode(remaps)),
                              ("offApps", try? JSONEncoder().encode(offApps)),
@@ -414,14 +413,11 @@ final class Prefs: ObservableObject {
         return try? JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys])
     }
 
-    /// What marks a settings file as ours: the name up to 1.15, or the new one.
-    private static let exportNames: Set<String> = ["InputParty", "Proteus Mac"]
-
     /// Load settings exported from InputParty. Returns how many things in it couldn't be
     /// read and were left out, or nil if the file isn't one.
     func importData(_ data: Data) -> Int? {
         guard let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              Self.exportNames.contains(file["app"] as? String ?? "") else { return nil }
+              [file["app"], file["exportedBy"]].contains(where: { $0 as? String == "InputParty" }) else { return nil }
         var skipped = 0
         for (key, value) in settings(file) ?? [:] where Self.factory[key] != nil && !Self.notShared.contains(key) {
             // Only take values of the right kind. (load() keeps numbers in range.)

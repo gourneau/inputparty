@@ -7,7 +7,7 @@ InputParty needs no driver or system extension. It talks to the Byowave Proteus 
 - **USB charger cable (`366c:0002`)** — carries no stick or button input, only the `0xFF` vendor channel (`Cable.swift`), which InputParty uses to read the controller's block layout, firmware, and charging battery percentage, and to set the live LED color. Byowave's [web configurator](https://proteusapp.byowave.com/proteus) uses the same cable because Chrome's WebHID hides keyboards and mice when the dongle is in HID mode.
 - **Other gamepads** — Xbox, PlayStation, Switch Pro, and MFi controllers macOS already drives (`Gamepads.swift`), converted into the same input state as controller mode.
 
-InputParty lives in the menu bar and shows up in ⌘Tab and the Dock while a window is open. The app ID is `com.gourneau.ProteusMac`. Don't change it: macOS ties permissions, settings and updates to it.
+InputParty lives in the menu bar and shows up in ⌘Tab and the Dock while a window is open. The app ID is `com.gourneau.InputParty`. Don't change it: macOS ties permissions, settings and updates to it.
 
 ```mermaid
 flowchart LR

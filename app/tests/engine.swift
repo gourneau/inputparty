@@ -126,9 +126,9 @@ let extras = p.remaps, file = p.exportData()!; p.load(); check("saved", p.remaps
 check("exported", p.importData(file) == 0 && p.remaps == extras)
 var f2 = try! JSONSerialization.jsonObject(with: file) as! [String: Any]; var r2 = f2["remaps"] as! [[String: Any]]; r2[0]["hold"] = ["kind": "teleport"]; f2["remaps"] = r2
 check("unknown hold", p.importData(try! JSONSerialization.data(withJSONObject: f2)) == 1 && p.remaps.count == 2 && p.remaps[0].hold == nil && p.remaps[0].to.repeats)
-f2["remaps"] = [["id": UUID().uuidString, "from": ["page": 7, "usage": 5], "to": ["kind": "key", "key": 6]]]; f2["app"] = "Proteus Mac"
-check("a file from before the new name", p.importData(try! JSONSerialization.data(withJSONObject: f2)) == 0 && p.remaps.count == 1 && p.remaps[0].hold == nil && !p.remaps[0].to.repeats)
-f2["app"] = "Something Else"; check("someone else's file refused", p.importData(try! JSONSerialization.data(withJSONObject: f2)) == nil)
+f2["remaps"] = [["id": UUID().uuidString, "from": ["page": 7, "usage": 5], "to": ["kind": "key", "key": 6]]]; f2["app"] = "Other"; f2["exportedBy"] = "InputParty"   // as 2.0 marked them
+check("a file from 2.0", p.importData(try! JSONSerialization.data(withJSONObject: f2)) == 0 && p.remaps.count == 1 && p.remaps[0].hold == nil && !p.remaps[0].to.repeats)
+f2["exportedBy"] = nil; check("someone else's file refused", p.importData(try! JSONSerialization.data(withJSONObject: f2)) == nil)
 // quit with a drag locked and a press undecided
 remapOnly([Remap(from: R, to: Output(kind: .mouse, button: 1, lock: true)), Remap(from: Y2, to: Output(kind: .key, key: 0x28), hold: Output(kind: .slow, momentary: true))])
 press(R, true); press(R, false); press(Y2, true); log = []; e.releaseAll(); spin(0.25); check("quit lets go of extras", log == ["l"], log)
@@ -173,10 +173,10 @@ e.padReleased(2); check("both gone: all let go", log == ["L1","l"] && e.activeOu
 remapOnly([Remap(from: T(4), to: Output(kind: .layer, layer: S.id), layer: P.id)]); e.devices = 1
 press(T(4), true); check("a layer's own button is ours", e.layer.name == "S" && e.presses[Engine.Held(source: hid, trigger: T(4))]?.ours == true); press(T(4), false)
 press(T(4), true); check("and not in the other layer", e.presses[Engine.Held(source: hid, trigger: T(4))]?.ours == false); press(T(4), false); e.setLayer(0); e.devices = 0
-// files: made for 1.15 to read too, nothing about this Mac's controllers, bad parts left out
+// files: marked as ours, nothing about this Mac's controllers, bad parts left out
 p.remaps = [Remap(from: R, to: click)]; p.gamepadUse = .on
 let out = p.exportData()!, o = try! JSONSerialization.jsonObject(with: out) as! [String: Any]
-check("1.15 can read it", o["app"] as? String == "Proteus Mac" && o["exportedBy"] as? String == "InputParty")
+check("marked as ours", o["app"] as? String == "InputParty")
 check("gamepad choice isn't shared", (o["settings"] as! [String: Any])["gamepadUse"] == nil)
 var w = o; w["settings"] = ["gamepadUse": "off"]
 let one = (o["remaps"] as! [[String: Any]])[0]
