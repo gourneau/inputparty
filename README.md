@@ -2,7 +2,7 @@
 
 <img src="docs/icon.png" width="112" alt="InputParty icon" align="right">
 
-**Use a game controller as your Mac's mouse, scroller and keyboard.** InputParty is a free, open-source menu bar app. I started it for the [Byowave Proteus](https://byowave.com/), a controller made of blocks that snap together into the shape that fits your hand. macOS has no driver for the Proteus in its standard mode. InputParty talks to it directly, so it works straight out of the box. It also works with Xbox, PlayStation, Switch Pro and other gamepads that macOS supports.
+**Use a game controller as your Mac's mouse, scroller and keyboard.** InputParty is a free, open-source menu bar app. You decide what every button and stick does: in every app or just one, in each layer, and on each controller. It works with Xbox, PlayStation, Switch Pro, 8BitDo and other gamepads that macOS supports. It also supports the [Byowave Proteus](https://byowave.com/) directly: macOS has no driver for its standard mode, so InputParty talks to its dongle itself.
 
 **[Download InputParty](https://github.com/gourneau/inputparty/releases/latest/download/InputParty.zip)** · [Website](https://gourneau.github.io/inputparty/) · [Release notes](https://github.com/gourneau/inputparty/releases) · [The story behind it](POST.md)
 

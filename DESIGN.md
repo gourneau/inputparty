@@ -1,247 +1,253 @@
 ---
 name: InputParty website
-description: Precise white, black and orange blocks on a pale gray tile, taken from the app icon.
+description: A technical drawing that is alive. Every control has a line to its job.
 colors:
-  orange: "#ff5415"
-  ink: "#131517"
-  black: "#0d0e0f"
+  orange: "#ff5a1f"
+  ink: "#111315"
+  ink-hover: "#34393d"
   white: "#ffffff"
-  paper: "#f7f7f6"
-  tile: "#e4e6e7"
-  line: "#c6c9cc"
-  quiet: "#55595e"
-  pale: "#b9bdc1"
-  ring: "#45b4ff"
-  brass: "#c9a877"
+  fog: "#e9ecee"
+  rule: "#aeb4b9"
+  quiet: "#4b5157"
+  night: "#131517"
+  night-hover: "#2b2f33"
 typography:
   display:
-    fontFamily: 'Rubik, "Helvetica Neue", sans-serif'
-    fontSize: "clamp(2.7rem, 5.6vw, 5.2rem)"
-    fontWeight: 600
-    lineHeight: 0.98
-    letterSpacing: "-0.036em"
+    fontFamily: '"Atkinson Next", "Helvetica Neue", Arial, sans-serif'
+    fontSize: "clamp(3rem, 6.2vw, 5.4rem)"
+    fontWeight: 700
+    lineHeight: 1
+    letterSpacing: "-0.035em"
   headline:
-    fontFamily: 'Rubik, "Helvetica Neue", sans-serif'
-    fontSize: "clamp(2.1rem, 4.1vw, 3.6rem)"
-    fontWeight: 600
-    lineHeight: 1.02
-    letterSpacing: "-0.032em"
+    fontFamily: '"Atkinson Next", "Helvetica Neue", Arial, sans-serif'
+    fontSize: "clamp(2.25rem, 4.5vw, 3.9rem)"
+    fontWeight: 700
+    lineHeight: 1
+    letterSpacing: "-0.035em"
   title:
-    fontFamily: 'Rubik, "Helvetica Neue", sans-serif'
+    fontFamily: '"Atkinson Next", "Helvetica Neue", Arial, sans-serif'
     fontSize: "1.25rem"
-    fontWeight: 600
+    fontWeight: 700
     lineHeight: 1.25
-    letterSpacing: "-0.012em"
+    letterSpacing: "-0.01em"
   button:
-    fontFamily: 'Rubik, "Helvetica Neue", sans-serif'
-    fontSize: "1.25rem"
-    fontWeight: 600
-    lineHeight: 1.15
-    letterSpacing: "-0.012em"
+    fontFamily: '"Atkinson Next", "Helvetica Neue", Arial, sans-serif'
+    fontSize: "1.2rem"
+    fontWeight: 700
+    letterSpacing: "-0.01em"
   intro:
-    fontFamily: '"Atkinson Hyperlegible Next", system-ui, sans-serif'
-    fontSize: "1.22rem"
+    fontFamily: '"Atkinson Next", "Helvetica Neue", Arial, sans-serif'
+    fontSize: "1.1875rem"
     fontWeight: 400
-    lineHeight: 1.55
+    lineHeight: 1.5
   body:
-    fontFamily: '"Atkinson Hyperlegible Next", system-ui, sans-serif'
+    fontFamily: '"Atkinson Next", "Helvetica Neue", Arial, sans-serif'
     fontSize: "1.125rem"
     fontWeight: 400
-    lineHeight: 1.55
+    lineHeight: 1.5
 rounded:
-  bar: "7px"
-  chip: "9px"
-  button: "15px"
-  panel: "16px"
-  button-big: "18px"
-  key: "22px"
+  control: "6px"
+  dialog: "10px"
+  chip: "16px"
 spacing:
-  page-side: "clamp(20px, 5vw, 76px)"
-  section: "clamp(64px, 8.6vw, 124px)"
-  intro-gap: "18px"
-  column-gap: "clamp(28px, 5vw, 80px)"
+  page-side: "clamp(20px, 4.4vw, 64px)"
+  section: "clamp(68px, 7.8vw, 112px)"
+  head-gap: "clamp(32px, 4vw, 56px)"
+  column-gap: "clamp(40px, 6vw, 96px)"
 components:
   button-primary:
-    backgroundColor: "{colors.orange}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.white}"
     typography: "{typography.button}"
-    rounded: "{rounded.button}"
-    padding: "19px 28px 20px"
-  button-primary-big:
-    backgroundColor: "{colors.orange}"
+    rounded: "{rounded.control}"
+    padding: "10px 26px"
+    height: "56px"
+  button-primary-hover:
+    backgroundColor: "{colors.ink-hover}"
+  label:
     textColor: "{colors.ink}"
-    rounded: "{rounded.button-big}"
-    padding: "25px 36px 26px"
-  choice:
-    backgroundColor: "rgb(255 255 255 / .75)"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.chip}"
-    padding: "7px 14px"
-  choice-selected:
+    padding: "4px 8px"
+    height: "51px"
+  label-current:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.white}"
+  chip:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.white}"
     rounded: "{rounded.chip}"
-    padding: "7px 14px"
-  layer-key:
-    backgroundColor: "{colors.white}"
+    height: "32px"
+  segment:
     textColor: "{colors.ink}"
-    rounded: "{rounded.key}"
-    height: "clamp(104px, 11vw, 148px)"
-  step-number:
-    backgroundColor: "{colors.white}"
+    rounded: "{rounded.control}"
+    padding: "6px 15px"
+    height: "48px"
+  segment-selected:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.white}"
+  layer-option:
     textColor: "{colors.ink}"
-    rounded: "{rounded.chip}"
-    size: "36px"
+    padding: "4px 14px"
+    height: "48px"
+  layer-option-selected:
+    backgroundColor: "{colors.orange}"
+    textColor: "{colors.ink}"
 ---
 
 # Design System: InputParty website
 
 ## Overview
 
-**Creative North Star: "Blocks that snap together"**
+**Creative North Star: "A technical drawing that is alive"**
 
-The app icon sets the look: a satin white block, a matte black block with a knurled thumbstick, and one strong orange block, lit softly from above on a pale gray tile. The website uses the same materials. It should feel precise and tactile, like good hardware.
+A white controller, drawn in ink on an orange sheet, with a line running from every control to its job. Change the job and the line pulls back, then runs out again. Change the controller and the outline reshapes while the jobs stay put. The drawing is the product's promise: you decide what every button does.
 
-The fun comes from what the page does, such as the working controller, and from a few party words. The drawing is playful; the text is plain. Josh rejected an earlier soft, fat, pastel version as "toyish", and ruled out 1980s arcade imagery.
+The rest of the page uses the same few parts: thin ink lines, dots where a line meets a control, bold words at the other end. Drawings carry the fun and the text stays plain. Josh ruled out anything toyish and 1980s arcade imagery.
 
-This system covers the website only. The macOS app uses standard system controls and is not part of it.
+This system covers the website and its share card. The macOS app uses standard system controls.
 
 **Key Characteristics:**
-- White, black, gray and one orange.
-- Whole sections change color; content is not boxed into cards.
-- Objects have thickness and light. Text areas are flat.
-- Drawings are code (SVG and CSS). The app is shown with real screenshots.
-- Everything works with one hand, a keyboard or a switch.
+- Ink lines on flat, full-width fields of orange, white, pale gray and near-black.
+- One typeface, in bold and regular.
+- Lines show state: solid, dashed or thick.
+- Demonstrations people can operate with one hand, a keyboard or a switch.
 
 ## Colors
 
-Neutral hardware colors with a single strong accent.
+One loud orange, ink, and a few cool neutrals.
 
 ### Primary
-- **Block Orange** (`orange`): the download button, the A button, the first layer key, "on" marks and the active bars in timing strips. It also fills one whole section, the one about other controllers. Buttons and blocks use a slight top-to-bottom gradient around it.
+- **Sheet Orange** (`orange`): the drawing sheet behind the header and hero, the install section and the share card. Elsewhere it marks the one thing in effect: the lit control, the layer in use, the rule that runs, the Mac's trace, the curve. It also fills slider thumbs.
 
 ### Neutral
-- **Ink** (`ink`): text on light and orange, selected choices, controller silhouettes and focus outlines on light.
-- **Stage Black** (`black`): full dark sections and the footer.
-- **White** (`white`): main text on black, white blocks and step numbers.
-- **Paper** (`paper`): the default page background.
-- **Tile Gray** (`tile`): the personal note section and empty timing tracks. The hero uses a gradient of the same family (`linear-gradient(168deg, #f6f6f4 0, #e9eaea 48%, #cbcfd2 100%)`).
-- **Line** (`line`): decorative dividers on light. Too faint to mark a control's edge.
-- **Quiet** (`quiet`): secondary text on light.
-- **Pale** (`pale`): secondary text on black.
+- **Ink** (`ink`): text, drawn lines, black controller parts, main buttons and selected segments. It lightens to `ink-hover` under the pointer.
+- **White** (`white`): the default page, the controller's body, and text on ink or black.
+- **Fog** (`fog`): the per-app and app-screenshot sections, hover fills, the lens and the dead zone.
+- **Rule** (`rule`): thin dividers inside a list. Too faint to be a control's only edge.
+- **Quiet** (`quiet`): text for rules that don't apply and directions with no job.
+- **Night** (`night`): the timing section only. Its controls use `night-hover` under the pointer.
 
-### Drawing only
-- **Ring Blue** (`ring`): the light ring in the Proteus drawing.
-- **Brass** (`brass`): the three small contacts on the front of a block.
+Drawings also use fine cool grays for contours, centerlines and shading. They never carry text or state.
 
 ### Named Rules
-**The One Orange Rule.** Orange is the only accent. Blue appears only where it is real: the Proteus's light ring and app screenshots.
+**The One Thing Orange Rule.** Off the orange sheets, orange marks what is in effect now. On an orange sheet, solid ink does that job for labels and segments.
 
-**The Ink on Orange Rule.** Text and symbols on orange are ink (5.7:1), never white (3.2:1). Orange is not used for text on light backgrounds (3:1). The white pointer in the app icon stays inside the icon.
+**The Ink on Orange Rule.** Text on orange is ink (6:1), never white (3.1:1). Orange is never text on white or fog. On night it is fine as a line (5.9:1).
 
-**The Words Too Rule.** Color never carries state alone. Add a word, a check mark or a shape.
+**The Words Too Rule.** Color never carries state alone. Pair it with weight, a line style or words, such as "This one runs".
 
 ## Typography
 
-**Display Font:** Rubik (with Helvetica Neue, sans-serif)
-**Body Font:** Atkinson Hyperlegible Next (with system-ui, sans-serif)
+**Font:** Atkinson Hyperlegible Next, declared as "Atkinson Next" (with Helvetica Neue, Arial, sans-serif)
 
-**Character:** Rubik's rounded corners match the blocks. Atkinson Hyperlegible Next, from the Braille Institute, is made to be easy to read. Both are served from the site itself.
+**Character:** Made by the Braille Institute to be easy to read. It is served from the site itself.
 
 ### Hierarchy
-- **Display** (600): the page headline, once.
-- **Headline** (600): section headings. The Proteus section's is larger, `clamp(2.4rem, 5vw, 4.6rem)`.
-- **Title** (600): item headings. Controller names and timing strips use 1.45rem; questions use 1.18rem.
-- **Button** (600): the download button. The large one is `clamp(1.35rem, 2vw, 1.7rem)`.
-- **Intro** (400): the paragraph under a section heading.
-- **Body** (400): everything else, at most 62 characters wide. It drops to 1.075rem at 680px and below. Supporting text goes down to 1rem; only the pretend Mac's interface is smaller.
+- **Display** (700): the page headline, once.
+- **Headline** (700): section headings, written as plain statements.
+- **Title** (700): item headings and questions. Install steps use 1.4rem.
+- **Button** (700): the main action. It is 1.4rem in the install section.
+- **Intro** (400): the paragraph beside or under a section heading, at most 36em wide. The hero's is 1.25rem.
+- **Body** (400): everything else. Supporting text goes down to 1rem, and short hints to 0.9375rem.
 
 ### Named Rules
-**The Two Jobs Rule.** Rubik is for headings, buttons, questions, step numbers and letters on controller buttons. Atkinson is for everything people read.
+**The Bold Means Job Rule.** Beside a control, the job is bold and the hint is regular. "Not set" and rules that don't apply are regular too.
 
-Headings are in sentence case, balanced across lines, with nothing small above them.
+Headings are in sentence case, with nothing small above them.
 
 ## Layout
 
-Sections run edge to edge, one color each, with content held to 1320px. Side and vertical padding scale with the window. Most sections are an uneven two-column grid or a heading above a row; alignment is left. Only the controls and hints under the working controller are centered.
+Fields run edge to edge, with content held to 1440px. Text is left-aligned. Section openings put the heading in the wide column and its paragraph in the narrow one, lined up at the bottom. Other sections pair text with a drawing in uneven columns.
 
-The order of backgrounds is gray gradient, black, paper, orange, paper, tile gray, black, paper, black. Neighbors always differ.
+In the hero, jobs sit in a column on each side of the controller. Lines leave the controller level, turn at 45 degrees and end on the rule under a label.
 
-- **1020px and below:** the hero and other two-column sections stack. The five keys become rows with text beside them. Other controllers go to two columns.
-- **680px and below:** one column. Three blocks fill the width. The header keeps only the brand and GitHub link.
+The fields run orange, white, fog, night, white, fog, white, orange, white.
+
+- **1080px and below:** labels tighten, the layer and scrolling demos stack, and controllers go two across.
+- **860px and below:** other two-column sections stack.
+- **780px and below:** labels move into two columns under the controller, and only the current control's line shows. The header keeps the brand and GitHub.
+- **620px and below:** the layer directions become plain buttons under the lens, and the job picker becomes a bottom sheet.
+- **480px and below:** controllers list one per row, drawing beside text.
 
 ## Elevation & Depth
 
-Depth means "this is an object". Light comes from above: a bright top edge, a darker front, and a soft shadow below. Sections, text, lists and dividers are flat.
+Flat. Sections, labels, buttons and lists have no shadow. Drawings get depth from ink outlines, inner contours and one soft white-to-gray shade on the controller's body.
 
 ### Shadow Vocabulary
-- **Button** (`box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -1px 0 rgb(120 26 0 / .35), 0 14px 22px -10px rgb(150 38 4 / .6), 0 2px 4px rgb(80 20 0 / .22)`): the orange button at rest. On black, the drop shadow is black too, because a tinted one glows.
-- **Button pressed** (`box-shadow: inset 0 2px 6px rgb(120 26 0 / .5), 0 4px 8px -4px rgb(150 38 4 / .6)`): the same button while pressed.
-- **Small control** (`box-shadow: 0 5px 6px -1px rgb(20 26 32 / .55), inset 0 1px 1px rgb(255 255 255 / .28)`): round buttons on a block.
-- **Screen** (`box-shadow: 0 34px 44px -22px rgb(20 26 32 / .55), 0 1px 0 1px rgb(255 255 255 / .5)`): the pretend Mac.
+- **Job picker** (`box-shadow: 0 18px 50px rgb(17 19 21 / .35)`): the dialog, over a light dimming of the page.
+- **App picture** (`filter: drop-shadow(0 18px 26px rgb(17 19 21 / .28))`): the real screenshot, following its outline.
 
 ### Named Rules
-**The Real Object Rule.** Only things that stand for a physical object, a button or a window get a shadow. A block's visible front is part of its drawing, not a shadow style to put on panels.
+**The Flat Sheet Rule.** Only something in front of the page gets a shadow: the job picker and the app window.
 
 ## Shapes
 
-Rounded squares, with the corner about a sixth of a block's width. Corners are firm, not pill-shaped. Small parts have small corners: timing bars 7px, choices and step numbers 9px, buttons 15px or 18px, screens and screenshots 16px, layer keys 22px. Circles are for sticks, round buttons and light rings.
+Ruled lines and true circles. Lines are 1.5px ink for structure and 1px `rule` inside lists. Controls have small 6px corners. Labels and rows have square ends and a line below, not a box. Chips and round keys are fully round, like the buttons they name. The picker's corners are 10px.
 
-Blocks touch edge to edge, as if snapped together. Black blocks in the Proteus drawing are joined by visible pale connectors. Other controllers are flat ink silhouettes with the background showing as their buttons. Icons are drawn with heavy round strokes or solid fills.
+Controllers are drawn front-on in SVG, all with the same parts: white body, 2px ink outline, inner contour, black buttons with white letters, knurled sticks, and dash-dot centerlines through the sticks and D-pad. The five controllers differ in outline and arrangement, not in style.
+
+### Named Rules
+**The Line Has Meaning Rule.** Solid means a job. Dashed means no job, or a rule that doesn't apply. Thick means this one, now. Every connecting line ends at something named.
 
 ## Components
 
 ### Buttons
-One main action, the download.
-- **Shape:** firm rounded rectangle, 15px or 18px.
-- **Color:** ink on an orange gradient, from `#ff6d2c` through `orange` to `#f84c0f`.
-- **Hover:** lifts 2px and brightens slightly, over .25s.
-- **Pressed:** drops 1px and the shadow moves inside.
-- **Focus:** 3px outline, 4px away.
+Solid ink with white text, at least 56px tall, or 68px in the install section.
+- **Hover:** lightens. **Pressed:** shrinks to 97%.
+- **Outlined:** 1.5px gray edge on night, for the secondary "Hold it for me".
+- **Other actions** are underlined links. The 1.5px underline thickens to 3px on hover.
 
-There is no secondary button. Other actions are underlined links.
+### Live drawing
+The signature. Each control has an anchor dot, a line and a label.
+- **Label:** a chip with the control's name, the job in bold and a short hint. The whole row is a button, at least 51px tall.
+- **Current:** the label turns solid ink, the line thickens to 4.5px and the control turns orange.
+- **Input:** choosing a label or a control opens the job picker. A connected controller lights the same parts, and a dot travels along the line.
 
-### Links
-Text color, with a 1.5px underline that thickens to 3px and turns orange on hover. On the orange section it turns ink.
-
-### Focus
-Every control shows a 3px solid outline. It is ink on light and orange sections, orange on the Proteus section and footer, and white on the download section, where the button is orange. Controls on a block add a white band behind the outline, so it shows on black, white and orange.
+### Job picker
+A native dialog beside the label. Jobs are grouped in two columns of buttons at least 48px tall, with a 1px gray edge. The current job is solid ink. Cancel stays in view, and focus returns to the label.
 
 ### Choices
-Native radio buttons shown as small labels. Unselected is translucent white with a thin dark edge; selected is solid ink with white text. Arrow keys work as usual.
+Native radio buttons, at least 48px tall.
+- **Segments:** a row of plain words. The selected one is solid ink with bold white text, or white with ink text on night.
+- **Layer list:** ruled rows. The selected one is orange with bold ink text.
+
+### Layer lens
+The left stick, magnified in a circle with a line to each direction. The direction in use has an orange button. One with no job is disabled.
+
+### Rule board
+Lines run from one large key to a ruled list of conditions. The winner's row is orange. Each row says in words whether it runs, is outranked or doesn't apply.
+
+### Timing chart
+On night: a large round button beside two traces, "Button" in white and "Mac" in thicker orange. It starts with an example and draws the visitor's own presses. "Hold it for me" does the holding for anyone who can't.
+
+### Sliders
+A 3px line with a 30px round orange thumb edged in ink, in a 48px-tall target. The value sits beside the name in bold.
 
 ### Navigation
-Brand on the left, plain 600-weight links on the right, over the hero. Underlined in orange on hover. A skip link comes first in the tab order.
+Brand on the left, plain links on the right, each 48px tall and underlined on hover. A skip link comes first in the tab order.
 
-### Timing strips
-Two tracks, "You" above "Mac", on tile gray. Ink bars show what the hand does. Orange bars show the result and gray bars the ordinary state, with words inside. The text beside each strip says the same thing.
-
-### Layer keys
-Five touching keys, in orange, white, black, white, black, each with one icon. A name and a sentence sit below. They are pictures, not buttons.
-
-### Questions
-Native disclosure rows divided by lines. The whole row opens. A plus turns into a minus.
-
-### Working controller
-Three blocks: stick, four buttons, D-pad. They slide into another arrangement over .6s. The stick works by drag, arrow keys or a real controller, and by click or Return to change layers. Every button works with a plain press. A line of text reports each result.
+### Focus
+A 3px ink outline, 3px away, with a white band inside it. On night the outline is white.
 
 ### Motion
-Movement copies a physical part: a press, a spring back, a snap into place. The easing is `cubic-bezier(.16, 1, .3, 1)`. Sections don't animate in. With reduced motion on, transitions are effectively instant, and the opening demo, stick spring and confetti don't run. The pointer still moves when someone pushes the stick.
+Motion explains a change; sections don't animate in. Easing is `cubic-bezier(.16, 1, .3, 1)`.
+- **First view:** the lines draw themselves once, .9s each, slightly staggered.
+- **New job:** the line pulls back in .17s and runs out in .42s.
+- **New controller:** the outline, parts and lines move together over .62s.
+- **Reduced motion:** respected in CSS and scripts. The drawing changes at once, with no pulses or automatic stick movement.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** start from the app icon when drawing something new: same three materials, same light from above.
-- **Do** make targets large. Many visitors have limited hand use. Aim for at least 44px on new controls; some current ones are smaller.
-- **Do** make everything work by keyboard and switch, with one hand. Any drag needs a press or key that does the same job.
-- **Do** meet WCAG 2.2 AA contrast, and check text on gradients at their weakest point.
-- **Do** respect reduced motion in both CSS and scripts.
-- **Do** say what changed in words as well as showing it.
+- **Do** connect a control to its job with a line when explaining what something does.
+- **Do** build new drawings from the same controller parts and line weights.
+- **Do** make main controls at least 48px tall.
+- **Do** make everything work by keyboard and switch, with one hand. Any hold or drag needs a press that does the same job.
+- **Do** meet WCAG 2.2 AA contrast, and check each field color separately.
 
 ### Don't:
-- **Don't** use soft, fat or pastel shapes. That look was rejected as toyish.
-- **Don't** use 1980s arcade imagery: arcade joysticks, retro stripes, pixel art or neon. The Proteus's thumbstick and its light ring are real parts and are fine.
-- **Don't** add a second accent color.
+- **Don't** add a second accent color. The app icon and screenshot keep their own colors.
 - **Don't** put white text on orange.
-- **Don't** put text in raised cards. Use a section color, a column or a divider.
+- **Don't** put text in raised cards. Use a field, a column or a ruled line.
+- **Don't** draw connecting lines as decoration.
+- **Don't** use toyish shapes or 1980s arcade imagery.
 - **Don't** use pitying words or pictures about disability.

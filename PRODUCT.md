@@ -10,9 +10,9 @@ web
 Static HTML/CSS with a little plain JavaScript, no build step. Served by GitHub Pages from `docs/` on `main`. (Delegated: inferred, because Josh asked for GitHub Pages and the repository has no web framework.) The product itself is a native macOS app in `app/`; this file covers its website and shared product facts.
 
 ## Users
-- People who own a Byowave Proteus and a Mac. macOS has no driver for the Proteus's gamepad mode.
+- People with an Xbox, PlayStation, Switch Pro or 8BitDo controller who want to run their Mac from it, their way.
 - People for whom a mouse hurts, or doesn't work at all, and who would rather use a controller.
-- People with a spare Xbox, PlayStation or Switch Pro controller who want to scroll and click from it.
+- People who own a Byowave Proteus and a Mac: very few, but macOS has no driver for its gamepad mode.
 
 They use it for work and for personal things, all day, often one-handed.
 
@@ -20,7 +20,7 @@ They use it for work and for personal things, all day, often one-handed.
 InputParty turns a game controller into a mouse, scroller and keyboard for the Mac. It exists because Josh, who has slight carpal tunnel, wanted to use a Proteus instead of a mouse. Success: plug in, press a button, and the computer is comfortable to use.
 
 ## Positioning
-It reads the Proteus's wireless dongle directly over USB, in the mode the controller ships in, with no driver, no system extension, no account and no configurator. Layers let one stick be a pointer, a scroller, a volume knob or an app switcher.
+A good controller app that you can configure all the way down: any button to a click, key, shortcut, Mac action or layer, per app, per layer and per controller, with tap or hold, drag lock and slow mode. It works with any gamepad macOS supports and supports the Proteus directly, with no driver, system extension or account.
 
 ## Operating Context
 A menu bar app. The Proteus is a set of blocks that snap together into the shape that fits a hand. A typical build is one thumbstick and a few buttons, held in one hand, often alongside dictation.
@@ -36,7 +36,7 @@ A menu bar app. The Proteus is a set of blocks that snap together into the shape
 ## Brand Commitments
 - Name: InputParty, one word, capital I and P. Domain planned: inputparty.app.
 - Josh wants it fun. Not a "dumb boring work thing": no office jokes. Never pitying about disability.
-- The Proteus support is what it was started for, and leads.
+- Configurability leads. The Proteus is a highlight in one section, not the origin story (Josh, 2026-12-22). Never sell blocks that snap together or come apart: that's Byowave's feature, not the app's.
 - Josh's first name and slight carpal tunnel may be mentioned. No other personal details.
 
 ## Evidence on Hand
