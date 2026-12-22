@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "hyperlegible next\",system-ui,sans-serif",
+        "createdAt": "2026-12-22T09:39:16.585Z",
+        "reason": "Claude decided: Atkinson Hyperlegible Next is declared in DESIGN.md typography; the detector split the quoted name in the CSS font shorthand"
+      }
+    ]
+  }
+}

@@ -175,7 +175,7 @@ The order of backgrounds is gray gradient, black, paper, orange, paper, tile gra
 Depth means "this is an object". Light comes from above: a bright top edge, a darker front, and a soft shadow below. Sections, text, lists and dividers are flat.
 
 ### Shadow Vocabulary
-- **Button** (`box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -1px 0 rgb(120 26 0 / .35), 0 14px 22px -10px rgb(150 38 4 / .6), 0 2px 4px rgb(80 20 0 / .22)`): the orange button at rest.
+- **Button** (`box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -1px 0 rgb(120 26 0 / .35), 0 14px 22px -10px rgb(150 38 4 / .6), 0 2px 4px rgb(80 20 0 / .22)`): the orange button at rest. On black, the drop shadow is black too, because a tinted one glows.
 - **Button pressed** (`box-shadow: inset 0 2px 6px rgb(120 26 0 / .5), 0 4px 8px -4px rgb(150 38 4 / .6)`): the same button while pressed.
 - **Small control** (`box-shadow: 0 5px 6px -1px rgb(20 26 32 / .55), inset 0 1px 1px rgb(255 255 255 / .28)`): round buttons on a block.
 - **Screen** (`box-shadow: 0 34px 44px -22px rgb(20 26 32 / .55), 0 1px 0 1px rgb(255 255 255 / .5)`): the pretend Mac.
