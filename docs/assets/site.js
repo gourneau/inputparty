@@ -40,6 +40,7 @@
       if (layer === 0) {
         at.x = clamp(at.x + tilt.x * gain * 520 * dt / w, .01, .985);
         at.y = clamp(at.y + tilt.y * gain * 520 * dt / h, .01, .97);
+        for (const r of rows) r.classList.remove('sel');   // the pointer takes over from the D-pad
       } else if (layer === 1) list.scrollTop += tilt.y * gain * 420 * dt;
       else volume = clamp(volume - tilt.y * gain * .8 * dt, 0, 1);
       draw();
@@ -90,7 +91,7 @@
     if (button === 'A') {
       arrow.classList.add('tap');
       setTimeout(() => arrow.classList.remove('tap'), 120);
-      const row = rowUnder();
+      const row = rows.find(r => r.classList.contains('sel')) || rowUnder();   // the D-pad's choice first
       if (row) toggle(row); else tell('Click! Point at a guest and press A to check them in.');
     } else if (button === 'B') {
       menu.hidden = false;
@@ -112,6 +113,8 @@
       if (top < list.scrollTop) list.scrollTop = top;
       else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
       draw();
+      tell(`${way} arrow: ${r.textContent}. Press A to ${r.classList.contains('in') ? 'send them home' : 'check them in'}.`);
+      return;
     }
     tell(`The D-pad is your arrow keys. That was ${way.toLowerCase()}.`);
   }

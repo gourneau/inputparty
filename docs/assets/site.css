@@ -133,7 +133,7 @@ section { padding: clamp(64px, 8.6vw, 124px) var(--pad); }
 
 .under { width: 100%; max-width: 620px; display: grid; gap: 12px; margin-top: 30px; justify-items: center; text-align: center; }
 .say { font-size: 1.18rem; font-weight: 650; min-height: 1.55em; }
-.shapes { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.shapes { border: 0; margin: 24px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
 .shapes legend { float: left; padding: 0; margin-right: 6px; }
 .shapes label { position: relative; cursor: pointer; }
 .shapes input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
@@ -148,7 +148,7 @@ section { padding: clamp(64px, 8.6vw, 124px) var(--pad); }
 .proteus :focus-visible { outline-color: var(--orange); }
 .proteus > * { width: 100%; }
 .proteus .intro { grid-template-columns: 1fr 1fr; gap: 28px clamp(32px, 5vw, 80px); }
-.proteus .intro h2 { grid-column: 1 / 3; font-size: clamp(2.6rem, 6.2vw, 5.6rem); }
+.proteus .intro h2 { grid-column: 1 / 3; font-size: clamp(2.4rem, 5vw, 4.6rem); }
 .proteus p, .parts li { color: var(--pale); }
 .proteus h3, .proteus a, .parts b { color: #fff; }
 .build { margin-block: 0; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2.4fr) minmax(200px, 1fr); gap: 18px 40px; align-items: start; }
@@ -255,7 +255,11 @@ footer ul { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 12px; }
 @media (max-width: 680px) {
   body { font-size: 1.075rem; }
   .top nav a:not(:last-child) { display: none; }
-  .play { --b: min(29vw, 130px); }
+  .play { --b: min(calc((100vw - 40px) / 3), 130px); }
+  .cap { width: 32%; height: 32%; }
+  .cap.y { left: 34%; top: 9%; } .cap.x { left: 7%; top: 34%; } .cap.b { left: 61%; top: 34%; } .cap.a { left: 34%; top: 59%; }
+  .pad { width: 28%; height: 28%; }
+  .pad.up { left: 36%; top: 8%; } .pad.down { left: 36%; top: 64%; } .pad.left { left: 8%; top: 36%; } .pad.right { left: 64%; top: 36%; }
   .mac { aspect-ratio: 16 / 11.5; }
   .window { left: 5%; right: 5%; top: 14%; }
   .menubar span:nth-of-type(n+2):not(.layer) { display: none; }
