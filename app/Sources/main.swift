@@ -107,6 +107,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 PressBadge.shared.pressed(Trigger(gip: .a), result: "Left click", mapped: true)
             }
         }
+        // `--args -demo YES -previewPermission below`: the icon to drag into System Settings (or right, left).
+        if UserDefaults.standard.bool(forKey: "demo"), let side = UserDefaults.standard.string(forKey: "previewPermission") {
+            PermissionHelper.shared.preview(side)
+        }
         // `--args -demo YES -previewScroll 0.7`: the scroll badge by the pointer, scrolling
         // down at that much of full speed (over 0.9 shows boost).
         let scrollPreview = UserDefaults.standard.double(forKey: "previewScroll")
@@ -355,7 +359,7 @@ enum Snapshot {
     @MainActor static func asSeen(to folder: URL) async {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         guard let content = try? await SCShareableContent.currentProcess else { return }
-        for w in NSApp.windows where w.isVisible && w.styleMask.contains(.titled) {
+        for w in NSApp.windows where w.isVisible && (w.styleMask.contains(.titled) || w.level == .floating) {
             guard let own = content.windows.first(where: { Int($0.windowID) == w.windowNumber }) else { continue }
             let config = SCStreamConfiguration()
             config.width = Int(w.frame.width * 2); config.height = Int(w.frame.height * 2)

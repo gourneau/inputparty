@@ -2124,10 +2124,13 @@ struct SetupView: View {
                             // Ask first: that's what adds the app to the list. Open Settings a
                             // moment later, once the list has caught up.
                             IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { openPrivacy("Privacy_ListenEvent") }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                                openPrivacy("Privacy_ListenEvent")
+                                PermissionHelper.shared.show(.inputMonitoring)
+                            }
                         }
                         .buttonStyle(.glassProminent)
-                        NotInListHelp()
+                        DragIntoListHelp()
                     }
                 }
 
@@ -2136,9 +2139,10 @@ struct SetupView: View {
                     Button("Open Accessibility Settings") {
                         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
                         openPrivacy("Privacy_Accessibility")
+                        PermissionHelper.shared.show(.accessibility)
                     }
                     .buttonStyle(.glassProminent)
-                    NotInListHelp()
+                    DragIntoListHelp()
                 }
 
                 Step(number: 3, done: (live.connected && live.heardInput) || live.padsInUse, title: "Connect your controller",
@@ -2232,22 +2236,6 @@ struct StatusLine: View {
     var body: some View {
         Label(text, systemImage: ok ? "checkmark.circle.fill" : "circle.dotted")
             .foregroundStyle(ok ? Color.green : .secondary)
-    }
-}
-
-/// When the app isn't in a Privacy list yet: add it with + or by dragging it in.
-struct NotInListHelp: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Turn on InputParty in the list. Not there? Click + and choose it, or drag it in from Finder:")
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Show InputParty in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-            }
-            .buttonStyle(.glass)
-            .controlSize(.small)
-        }
     }
 }
 

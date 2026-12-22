@@ -352,7 +352,8 @@ final class Engine {
 
     func refresh() {
         if demo {
-            live.set(\.inputMonitoring, true); live.set(\.accessibility, true)
+            let allowed = !UserDefaults.standard.bool(forKey: "demoNotAllowed")   // for Setup's steps
+            live.set(\.inputMonitoring, allowed); live.set(\.accessibility, allowed)
             live.set(\.hidOpen, true); live.set(\.tapOn, true)
             live.set(\.connected, true); live.set(\.heardInput, true); live.set(\.controllerActive, true)
             if UserDefaults.standard.bool(forKey: "demoHID") {
