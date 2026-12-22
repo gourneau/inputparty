@@ -82,7 +82,7 @@
     const here = row.classList.toggle('in');
     const n = rows.filter(r => r.classList.contains('in')).length;
     count.textContent = `${n} of ${rows.length} here`;
-    if (n === rows.length) { tell("Everyone's here!"); burst(); return; }
+    if (n === rows.length) { tell("Everyone’s here!"); burst(); return; }
     tell(how ?? (here ? `${row.textContent} is here.` : `${row.textContent} stepped out.`));
   }
 
@@ -130,7 +130,7 @@
   /// Everyone has arrived: the parts of a controller fly out.
   function burst() {
     if (calm.matches) return;
-    const colors = ['#ff7565', '#ffc93d', '#a5e8c6', '#2b3145', '#d9d0ff', '#ffffff'];
+    const colors = ['#ff5415', '#131517', '#ffffff'];
     const x = at.x * mac.clientWidth, y = at.y * mac.clientHeight;
     for (let i = 0; i < 22; i++) {
       const bit = document.createElement('div');
@@ -209,7 +209,7 @@
 
   for (const b of rig.querySelectorAll('[data-b]')) b.addEventListener('click', () => { hello(); press(b.dataset.b); });
   for (const b of rig.querySelectorAll('[data-d]')) b.addEventListener('click', () => { hello(); arrowKey(b.dataset.d); });
-  for (const r of rows) r.addEventListener('click', () => { hello(); toggle(r, r.classList.contains('in') ? undefined : "You used a mouse. We'll allow it."); });
+  for (const r of rows) r.addEventListener('click', () => { hello(); toggle(r, r.classList.contains('in') ? undefined : "You used a mouse. We’ll allow it."); });
 
   const shapes = { row: 'A row. Same controller, same buttons.', corner: 'A corner. Everything still works.', other: 'Stick on the right now. Everything still works.' };
   play.addEventListener('change', e => {
