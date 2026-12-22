@@ -99,19 +99,22 @@ struct Trigger: Codable, Hashable {
 
 /// What a remapped Proteus button does.
 struct Output: Codable, Equatable {
-    enum Kind: String, Codable, CaseIterable { case mouse, key, layer, action }
+    enum Kind: String, Codable, CaseIterable { case mouse, key, layer, action, slow }
     var kind: Kind = .mouse
     var button = 1                  // mouse button, 1 = left ... 32
     var key: UInt32 = 0x28          // HID keyboard usage (Return)
     var command = false, option = false, control = false, shift = false
     var layer: UUID?                // "go to layer"
-    var momentary = false           // ...only while the button is held
+    var momentary = false           // "go to layer" and "slow": only while the button is held
     var system: SystemAction = .missionControl   // "action"
+    var repeats = false             // a key: repeat while the button is held, like a keyboard
+    var lock = false                // a mouse button: stays down until the next press (drag lock)
 
     init(kind: Kind = .mouse, button: Int = 1, key: UInt32 = 0x28, command: Bool = false, option: Bool = false,
          control: Bool = false, shift: Bool = false, layer: UUID? = nil, momentary: Bool = false,
-         system: SystemAction = .missionControl) {
+         system: SystemAction = .missionControl, repeats: Bool = false, lock: Bool = false) {
         self.kind = kind; self.button = button; self.key = key
+        self.repeats = repeats; self.lock = lock
         self.command = command; self.option = option; self.control = control; self.shift = shift
         self.layer = layer; self.momentary = momentary; self.system = system
     }
@@ -129,6 +132,16 @@ struct Output: Codable, Equatable {
         layer = try? c.decodeIfPresent(UUID.self, forKey: .layer)
         momentary = (try? c.decodeIfPresent(Bool.self, forKey: .momentary)) ?? false
         system = (try? c.decodeIfPresent(SystemAction.self, forKey: .system)) ?? .missionControl
+        repeats = (try? c.decodeIfPresent(Bool.self, forKey: .repeats)) ?? false
+        lock = (try? c.decodeIfPresent(Bool.self, forKey: .lock)) ?? false
+    }
+
+    /// The same output, minus options that belong to another kind.
+    var tidied: Output {
+        var o = self
+        if kind != .key { o.repeats = false }
+        if kind != .mouse { o.lock = false }
+        return o
     }
 
     static func buttonName(_ n: Int) -> String {
@@ -144,14 +157,16 @@ struct Output: Codable, Equatable {
 
     var name: String {
         switch kind {
-        case .mouse: return Output.buttonName(button)
+        case .mouse: return Output.buttonName(button) + (lock ? " · drag lock" : "")
         case .key:
             let mods = (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "")
-            return mods + (Trigger.keyNames[key] ?? "Key")
+            return mods + (Trigger.keyNames[key] ?? "Key") + (repeats ? " · repeats" : "")
         case .layer:
             return "Go to layer"
         case .action:
             return system.title
+        case .slow:
+            return "Slow mode"
         }
     }
 }
@@ -163,6 +178,7 @@ struct Remap: Codable, Identifiable, Equatable {
     var layer: UUID?    // nil = every layer; a layer's own remap wins over an every-layer one
     var app: String?    // bundle id; nil = every app; an app's own remap wins over all of the above
     var controller: String?   // Prefs.proteusKey or Prefs.padKey(name); nil = every controller
+    var hold: Output?   // held down, it does this instead, and `to` is for a quick tap; nil = no difference
 
     /// A Mac starting point for controller (Xbox) mode, where nothing is mapped by
     /// Byowave's configurator: A clicks, B right-clicks, the D-pad is the arrow keys and

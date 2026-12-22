@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Joshua Gourneau
 //
-// Proteus Mac: a menu bar app that turns the Byowave Proteus's stick into an
+// InputParty: a menu bar app that turns the Byowave Proteus's stick into an
 // analog scroll wheel at the press of its mode button. See Engine.swift.
 
 import AppKit
@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if tries == 0 { older.forEach { $0.terminate() } }
         guard tries < 100 else {
             let a = NSAlert()
-            a.messageText = "Proteus Mac is already running"
+            a.messageText = "InputParty is already running"
             a.informativeText = "The other copy didn't quit, so this one will. Quit it from its menu bar icon, then open this one again."
             NSApp.activate()
             a.runModal()
@@ -131,8 +131,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // Setup opens the first time, and whenever a permission is missing.
         let demo = UserDefaults.standard.bool(forKey: "demo")
         let firstTime = !demo && !UserDefaults.standard.bool(forKey: "setupSeen")
+        let newName = !demo && Renamed.atLaunch()
+        if UserDefaults.standard.bool(forKey: "demoRenamed"), demo { live.renamed = true }   // for checking its layout
         if (!live.inputMonitoring && !noInputNeeded) || !live.accessibility || firstTime
             || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
+        else if newName { showSettings(pane: "overview") }
         if !demo { UserDefaults.standard.set(true, forKey: "setupSeen") }
         permissions = (live.inputMonitoring, live.accessibility)
     }
@@ -192,6 +195,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             : !live.connected ? "\(live.gamepads.last?.name ?? "Gamepad") connected"
             : "Proteus connected" + (live.modeName.map { " · \($0)" } ?? "")
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
+        if let low = live.lowBattery {
+            menu.addItem(withTitle: low, action: nil, keyEquivalent: "").image =
+                NSImage(systemSymbolName: "battery.25percent", accessibilityDescription: nil)
+        }
         menu.addItem(.separator())
         for (i, layer) in Prefs.shared.layers.enumerated() {
             let it = item(menu, layer.name, #selector(chooseLayer(_:)), key: "")
@@ -208,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         item(menu, "Setup & permissions…", #selector(openSetup), key: "")
         menu.addItem(.separator())
         item(menu, "Check for Updates…", #selector(checkForUpdates), key: "")
-        item(menu, "Quit Proteus Mac", #selector(NSApplication.terminate(_:)), key: "q").target = NSApp
+        item(menu, "Quit InputParty", #selector(NSApplication.terminate(_:)), key: "q").target = NSApp
     }
 
     @discardableResult
@@ -228,7 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let pane { live.pane = pane }
         if settingsWindow == nil {
             // Resizable; the sidebar is a fixed column (SettingsView), so it never moves.
-            let w = window("Proteus Mac Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
+            let w = window("InputParty Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
                            resizable: true)
             // Tall enough for the whole Overview without scrolling, but never taller than the screen.
             let visible = Screens.underPointer()?.visibleFrame.height ?? 900
@@ -245,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func showSetup() {
         if setupWindow == nil {
-            let w = window("Proteus Mac Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() },
+            let w = window("InputParty Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() },
                                                           openSettings: { [weak self] pane in self?.showSettings(pane: pane) }),
                            resizable: true)
             // Big enough to show all three steps at once, but never taller than the screen.

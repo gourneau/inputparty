@@ -99,6 +99,9 @@ final class Prefs: ObservableObject {
         "gipDeadZone": 0.12,         // fraction of full tilt; an absolute stick rests a little off center
         "gamepadUse": GamepadUse.ask.rawValue,   // other gamepads: ask when the first one connects
         "trainingUntil": 0.0,        // training mode turns itself off after this (seconds since 1970; 0 = it doesn't)
+        "holdTime": 0.3,             // s: a button with a second job for holding counts as held after this long
+        "slowFactor": 0.35,          // slow mode: this much of the usual pointer and scroll speed
+        "warnBattery": false,        // pop up once when a controller's battery gets low
     ]
 
     @Published var trigger: Trigger {
@@ -136,7 +139,7 @@ final class Prefs: ObservableObject {
     @Published var remaps: [Remap] {
         didSet { guard !loading else { return }; if let data = try? JSONEncoder().encode(remaps) { d.set(data, forKey: "remaps") } }
     }
-    /// Apps (bundle ids) where Proteus Mac stands aside while they're in front.
+    /// Apps (bundle ids) where InputParty stands aside while they're in front.
     @Published var offApps: [String] {
         didSet {
             guard !loading else { return }
@@ -209,6 +212,9 @@ final class Prefs: ObservableObject {
     func expireTraining() {
         if trainingUntil > 0, Date().timeIntervalSince1970 > trainingUntil { training = false }
     }
+    @Published var holdTime: Double { didSet { guard !loading else { return }; d.set(holdTime, forKey: "holdTime") } }
+    @Published var slowFactor: Double { didSet { guard !loading else { return }; d.set(slowFactor, forKey: "slowFactor") } }
+    @Published var warnBattery: Bool { didSet { guard !loading else { return }; d.set(warnBattery, forKey: "warnBattery") } }
     @Published var sound: Bool { didSet { guard !loading else { return }; d.set(sound, forKey: "sound") } }
     @Published var soundVolume: Double { didSet { guard !loading else { return }; d.set(soundVolume, forKey: "soundVolume") } }
 
@@ -217,7 +223,7 @@ final class Prefs: ObservableObject {
         trigger = .backspace; gipTrigger = .gipStickClick; gipPointerSpeed = 0; gipDeadZone = 0; gamepadUse = .ask; remaps = []; offApps = []; behavior = .toggle; indicator = .automatic; hudPlace = .pointer
         topSpeed = 0; curve = 0; deadZone = 0; horizontal = false; axisLock = false; reverse = false
         boost = false; boostThreshold = 0; boostRamp = 0; maxBoost = 0; stickMax = 0; sound = false
-        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeSpeed = true; showPresses = true; pressColors = true; training = false; trainingUntil = 0; stickJobs = [:]; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; linkLayers = false; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0
+        soundVolume = 0; volumeRate = 0; layers = []; lockPointer = true; pointerBadge = true; badgeSpeed = true; showPresses = true; pressColors = true; training = false; trainingUntil = 0; stickJobs = [:]; badgeHidesOnMove = true; badgeReturn = 1; badgeWaitsForProteus = true; hidePointer = false; yieldAfter = 0; linkLayers = false; blockUnmapped = true; checkUpdates = true; keepStats = true; statsUnits = .automatic; smoothing = 0; scrollStyle = .trackpad; glide = false; glideLength = 0; holdTime = 0; slowFactor = 0; warnBattery = false
         load()
     }
 
@@ -231,7 +237,7 @@ final class Prefs: ObservableObject {
         "topSpeed": 300...6000, "curve": 1...3.5, "deadZone": 0...0.4, "boostThreshold": 0.5...1, "boostRamp": 0.3...5,
         "maxBoost": 1.5...10, "volumeRate": 5...150, "smoothing": 0...0.2, "glideLength": 0.15...1.2, "badgeReturn": 0.1...3,
         "yieldAfter": 0.015...0.3, "soundVolume": 0.05...1, "gipPointerSpeed": 150...4000, "gipDeadZone": 0.03...0.35,
-        "stickMax": 1...32767, "trainingUntil": 0...1e11,
+        "stickMax": 1...32767, "trainingUntil": 0...1e11, "holdTime": 0.15...1, "slowFactor": 0.1...0.8,
     ]
     private func number(_ key: String) -> Double {
         let v = d.double(forKey: key), range = Self.ranges[key]!
@@ -248,15 +254,23 @@ final class Prefs: ObservableObject {
     /// doesn't take the rest with it.
     private static func readRemaps(_ json: Any) -> (good: [Remap], skipped: Int) {
         guard let list = json as? [Any] else { return ([], 1) }
+        var dropped = 0
         let good = list.compactMap { item -> Remap? in
-            guard var o = item as? [String: Any], let to = o["to"] as? [String: Any] else { return nil }
-            // Output reads tolerantly; an unknown kind or action would turn into something else.
-            if let kind = to["kind"] as? String, Output.Kind(rawValue: kind) == nil { return nil }
-            if let action = to["system"] as? String, SystemAction(rawValue: action) == nil { return nil }
+            guard var o = item as? [String: Any], let to = o["to"], readable(to) else { return nil }
             if o["id"] == nil { o["id"] = UUID().uuidString }
+            // What holding it does, the same way: without that part, the tap still works.
+            if let hold = o["hold"], !(hold is NSNull), !readable(hold) { o["hold"] = nil; dropped += 1 }
             return read(Remap.self, o)
         }
-        return (good, list.count - good.count)
+        return (good, list.count - good.count + dropped)
+    }
+    /// An output this version knows how to do. (Output reads tolerantly; an unknown kind or
+    /// action would turn into something else.)
+    private static func readable(_ json: Any) -> Bool {
+        guard let out = json as? [String: Any] else { return false }
+        if let kind = out["kind"] as? String, Output.Kind(rawValue: kind) == nil { return false }
+        if let action = out["system"] as? String, SystemAction(rawValue: action) == nil { return false }
+        return true
     }
     private static func read<T: Decodable>(_ type: T.Type, _ json: Any) -> T? {
         guard JSONSerialization.isValidJSONObject(json), let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }
@@ -347,6 +361,9 @@ final class Prefs: ObservableObject {
             if let data = try? JSONEncoder().encode(layers) { d.set(data, forKey: "layers") }
         }
         soundVolume = number("soundVolume")
+        holdTime = number("holdTime")
+        slowFactor = number("slowFactor")
+        warnBattery = d.bool(forKey: "warnBattery")
     }
 
     /// Everything back to how a fresh install starts: settings, layers, remaps,
@@ -368,7 +385,7 @@ final class Prefs: ObservableObject {
         for key in Self.factory.keys where key != "stickMax" {
             if let value = d.object(forKey: key) { settings[key] = value }
         }
-        var file: [String: Any] = ["app": "Proteus Mac", "format": 1, "settings": settings,
+        var file: [String: Any] = ["app": "InputParty", "format": 1, "settings": settings,
                                    "gipDefaultsAdded": d.bool(forKey: "gipDefaultsAdded")]
         for (key, value) in [("layers", try? JSONEncoder().encode(layers)), ("remaps", try? JSONEncoder().encode(remaps)),
                              ("offApps", try? JSONEncoder().encode(offApps)),
@@ -378,11 +395,14 @@ final class Prefs: ObservableObject {
         return try? JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys])
     }
 
-    /// Load settings exported from Proteus Mac. Returns how many things in it couldn't be
+    /// Who exported a settings file: this app, by its name now or the one it had up to 1.15.
+    private static let exportNames: Set<String> = ["InputParty", "Proteus Mac"]
+
+    /// Load settings exported from InputParty. Returns how many things in it couldn't be
     /// read and were left out, or nil if the file isn't one.
     func importData(_ data: Data) -> Int? {
         guard let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              file["app"] as? String == "Proteus Mac" else { return nil }
+              Self.exportNames.contains(file["app"] as? String ?? "") else { return nil }
         var skipped = 0
         for (key, value) in settings(file) ?? [:] where Self.factory[key] != nil && key != "stickMax" {
             // Only take values of the right kind. (load() keeps numbers in range.)
@@ -477,10 +497,11 @@ final class Live: ObservableObject {
     @Published var held: Set<Trigger> = []        // Proteus (and gamepad) buttons down right now
     @Published var lastPress: LastPress?          // the latest press and what it did, for the Buttons page
     @Published var testing = false                // Buttons → Try it: presses only show what they'd do
+    @Published var renamed = false                // had it as Proteus Mac: the Overview says it's the same app
     @Published var permissionLost = false         // a permission was turned off while running: Setup says so
     @Published var testingApp: String?            // ...as if this app were in front (the Buttons page's app filter)
     @Published var frontApp: String?              // bundle id of the app in front
-    @Published var lastApp: String?               // ...and of the last one that wasn't Proteus Mac
+    @Published var lastApp: String?               // ...and of the last one that wasn't InputParty
     @Published var standingAside: String?         // the app in front is in "Turn off in these apps": its id
     @Published var tapOn = false
     @Published var pane = UserDefaults.standard.string(forKey: "startPane") ?? "overview"   // Settings page shown
@@ -508,13 +529,23 @@ final class Live: ObservableObject {
     /// Only controller-mode dongles here, working: those are read over USB directly, so
     /// Input Monitoring isn't needed (Accessibility still is, to post the clicks and motion).
     var controllerModeOnly: Bool { gipOpen && !hidConnected && !usbProducts.contains(proteusHIDProduct) }
-    /// Another gamepad is connected and Proteus Mac is using it.
+    /// Another gamepad is connected and InputParty is using it.
     var padsInUse: Bool { !gamepads.isEmpty && Prefs.shared.gamepadUse == .on }
     /// ...and there's no HID-mode dongle, the one thing Input Monitoring is for.
     private var padsOnly: Bool { padsInUse && !hidConnected && !usbProducts.contains(proteusHIDProduct) }
     var ready: Bool { tapOn && (hidOpen || controllerModeOnly || padsOnly) }
     /// Some controller's button presses reach us, so Detect works.
     var canDetect: Bool { ready && (connected || padsInUse) }
+
+    /// The controllers in use that report a battery: 0 (low) to 3 (full).
+    var batteries: [(name: String, level: Int, charging: Bool)] {
+        var list: [(name: String, level: Int, charging: Bool)] = []
+        if let level = gipBattery { list.append(("Proteus", level, cable?.battery != nil)) }
+        if padsInUse { for pad in gamepads { if let level = pad.battery { list.append((pad.name, level, pad.charging)) } } }
+        return list
+    }
+    /// "Proteus battery low", or nil.
+    var lowBattery: String? { batteries.first { $0.level == 0 && !$0.charging }.map { "\($0.name) battery low" } }
 
     /// Assign only when different, so SwiftUI and the menu bar don't redraw for nothing.
     func set<T: Equatable>(_ path: ReferenceWritableKeyPath<Live, T>, _ value: T) {

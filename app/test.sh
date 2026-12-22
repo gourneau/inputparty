@@ -12,6 +12,12 @@ cp Sources/*.swift "$T"; cp tests/engine.swift "$T/main.swift"
 cd "$T"
 FILES=$(ls *.swift | grep -v '^main.swift$')
 perl -pi -e 's/\b(e|event)\.post\(tap: \.cghidEventTap\)/rec($1)/g; s/CGWarpMouseCursorPosition\(anchor\)/_ = anchor/;
-  s/CGDisplay(Hide|Show)Cursor\(CGMainDisplayID\(\)\)/()/; s/\bprivate(\(set\))? //g; s/\bAppDelegate\.relaunch\(\)/()/' $FILES
-swiftc -swift-version 5 -target "$(uname -m)-apple-macos26.0" *.swift -o proteus-engine-tests
-./proteus-engine-tests
+  s/CGDisplay(Hide|Show)Cursor\(CGMainDisplayID\(\)\)/()/; s/\bprivate(\(set\))? //g; s/\bAppDelegate\.relaunch\(\)/()/; s/HUD\.shared\.say\(/_ = (/' $FILES
+swiftc -swift-version 5 -module-name EngineTests -target "$(uname -m)-apple-macos26.0" *.swift -o tests-basics
+# The two parts side by side. A name each, because settings are saved by program name.
+cp tests-basics tests-extras
+./tests-extras extras >extras.txt 2>&1 & extras=$!
+./tests-basics basics || failed=1
+wait $extras || failed=1
+cat extras.txt
+exit ${failed:-0}

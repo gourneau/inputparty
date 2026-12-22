@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Joshua Gourneau
 #
-# Build Proteus Mac.app (universal: Apple silicon + Intel).
+# Build InputParty.app (universal: Apple silicon + Intel).
 #
 #   ./build.sh            ad-hoc signed, for trying it on this Mac
 #   ./build.sh --release  Developer ID signed, notarized and zipped for download
@@ -12,8 +12,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP="build/Proteus Mac.app"
-BIN="$APP/Contents/MacOS/ProteusMac"
+APP="build/InputParty.app"
+BIN="$APP/Contents/MacOS/InputParty"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/AppIcon.iconset
 cp Info.plist "$APP/Contents/"
 
@@ -25,11 +25,12 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 
-for arch in arm64 x86_64; do
-  swiftc -O -swift-version 5 -target "$arch-apple-macos26.0" Sources/*.swift -o "build/ProteusMac-$arch"
-done
-lipo -create build/ProteusMac-arm64 build/ProteusMac-x86_64 -output "$BIN"
-rm build/ProteusMac-*
+# Both chips at once.
+swiftc -O -swift-version 5 -target arm64-apple-macos26.0 Sources/*.swift -o build/InputParty-arm64 & arm=$!
+swiftc -O -swift-version 5 -target x86_64-apple-macos26.0 Sources/*.swift -o build/InputParty-x86_64
+wait $arm
+lipo -create build/InputParty-arm64 build/InputParty-x86_64 -output "$BIN"
+rm build/InputParty-*
 
 if [ "${1:-}" != "--release" ]; then
   codesign --force --sign - "$APP"
@@ -41,7 +42,7 @@ IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer I
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
 codesign --verify --strict "$APP"
 
-ZIP="build/ProteusMac.zip"
+ZIP="build/InputParty.zip"
 ditto -c -k --keepParent "$APP" "$ZIP"
 xcrun notarytool submit "$ZIP" --keychain-profile "${NOTARY_PROFILE:-AuroraGlass}" --wait
 xcrun stapler staple "$APP"

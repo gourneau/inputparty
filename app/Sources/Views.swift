@@ -45,7 +45,7 @@ enum Pane: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     var openSetup: () -> Void
-    // `open -a "Proteus Mac" --args -startPane buttons` opens a page directly (handy for screenshots).
+    // `open -a "InputParty" --args -startPane buttons` opens a page directly (handy for screenshots).
     @ObservedObject private var live = Live.shared
     private var pane: Binding<Pane?> {
         Binding(get: { Pane(rawValue: live.pane) ?? .overview }, set: { live.pane = ($0 ?? .overview).rawValue })
@@ -121,10 +121,11 @@ struct OverviewPane: View {
         let (status, color) = statusText(live)
         ScrollView(.vertical) {
             VStack(spacing: 28) {
+                RenamedCard()
                 VStack(spacing: 12) {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable().frame(width: 96, height: 96)
-                    Text("Proteus Mac").font(.largeTitle.weight(.semibold))
+                    Text("InputParty").font(.largeTitle.weight(.semibold))
                     HStack(spacing: 8) {
                         Circle().fill(color).frame(width: 9, height: 9)
                         Text(status).font(.callout.weight(.medium))
@@ -254,7 +255,7 @@ struct ConnectionCard: View {
                 if live.gipOpen {
                     Row(state: .ok, text: "Wireless dongle plugged in, in controller (Xbox) mode. Works directly, no setup needed.")
                 } else if let error = live.gipError {
-                    Row(state: .warn, text: "Wireless dongle is in controller (Xbox) mode, but Proteus Mac can't open it: \(error). Trying again…")
+                    Row(state: .warn, text: "Wireless dongle is in controller (Xbox) mode, but InputParty can't open it: \(error). Trying again…")
                 } else {
                     Row(state: .info, text: "Wireless dongle is in controller (Xbox) mode. Connecting…")
                 }
@@ -360,13 +361,13 @@ struct ConnectionCard: View {
     }
 }
 
-/// The first time another gamepad connects: ask whether Proteus Mac should use it.
+/// The first time another gamepad connects: ask whether InputParty should use it.
 enum GamepadPrompt {
     static func ask(name: String) -> Bool {
         NSApp.activate()
         let a = NSAlert()
-        a.messageText = "Use “\(name)” with Proteus Mac?"
-        a.informativeText = "Proteus Mac can turn this controller into a mouse and scroller too, the same way as the Proteus: the left stick click switches layers, A clicks and B right-clicks, and your layers and remaps apply. Games still get its input as well.\n\nYou can change this any time in Settings → Controller."
+        a.messageText = "Use “\(name)” with InputParty?"
+        a.informativeText = "InputParty can turn this controller into a mouse and scroller too, the same way as the Proteus: the left stick click switches layers, A clicks and B right-clicks, and your layers and remaps apply. Games still get its input as well.\n\nYou can change this any time in Settings → Controller."
         a.addButton(withTitle: "Use It")
         a.addButton(withTitle: "Not Now")
         return a.runModal() == .alertFirstButtonReturn
@@ -379,8 +380,8 @@ enum SettingsFile {
         guard let data = Prefs.shared.exportData() else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "Proteus Mac Settings.json"
-        panel.message = "Save your Proteus Mac setup to share or keep."
+        panel.nameFieldStringValue = "InputParty Settings.json"
+        panel.message = "Save your InputParty setup to share or keep."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try data.write(to: url) } catch { alert("Couldn't save the file.", error.localizedDescription) }
     }
@@ -388,15 +389,15 @@ enum SettingsFile {
     static func importFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        panel.message = "Choose a Proteus Mac settings file. It replaces your current setup."
+        panel.message = "Choose an InputParty settings file. It replaces your current setup."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard let data = try? Data(contentsOf: url), let skipped = Prefs.shared.importData(data) else {
-            alert("That isn't a Proteus Mac settings file.", "Export one from Settings → General.")
+            alert("That isn't an InputParty settings file.", "Export one from Settings → General.")
             return
         }
         Engine.shared.settingsReplaced()
         if skipped > 0 {
-            alert("Imported, except for \(skipped == 1 ? "one thing" : "\(skipped) things") Proteus Mac couldn't read.",
+            alert("Imported, except for \(skipped == 1 ? "one thing" : "\(skipped) things") InputParty couldn't read.",
                   "The file may be from a newer version, or have been edited. Check your layers and remaps.")
         }
     }
@@ -482,7 +483,7 @@ struct UpdatesView: View {
                     }
                 }
                 if !updater.canInstallInPlace {
-                    Text("To install: quit Proteus Mac, open the zip, and drag the new app into Applications.")
+                    Text("To install: quit InputParty, open the zip, and drag the new app into Applications.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -626,7 +627,7 @@ struct ScrollingPane: View {
                 } header: {
                     Text("Controller mode and gamepads")
                 } footer: {
-                    Text("With the dongle in controller (Xbox) mode, and with other gamepads, Proteus Mac moves the pointer itself in pointer layers: the further you push, the faster it goes. The dead zone keeps a stick that rests slightly off center from drifting; it also applies to scrolling.")
+                    Text("With the dongle in controller (Xbox) mode, and with other gamepads, InputParty moves the pointer itself in pointer layers: the further you push, the faster it goes. The dead zone keeps a stick that rests slightly off center from drifting; it also applies to scrolling.")
                 }
             }
         }
@@ -833,6 +834,7 @@ struct LayerRow: View {
     /// Remove a layer, its own remaps, and the buttons that went to it (they'd do nothing).
     private func remove(_ layer: Layer) {
         let goes = { (r: Remap) in r.layer == layer.id || (r.to.kind == .layer && r.to.layer == layer.id) }
+        let holdsIt = { (r: Remap) in r.hold?.kind == .layer && r.hold?.layer == layer.id }
         let count = prefs.remaps.filter(goes).count
         if count > 0 {
             let a = NSAlert()
@@ -845,6 +847,7 @@ struct LayerRow: View {
         guard prefs.layers.count > 1 else { return }
         prefs.layers.removeAll { $0.id == layer.id }
         prefs.remaps.removeAll(where: goes)
+        for i in prefs.remaps.indices where holdsIt(prefs.remaps[i]) { prefs.remaps[i].hold = nil }   // its tap stays
     }
 
     func move(_ by: Int) {
@@ -861,7 +864,7 @@ struct LayerButton: View {
     @ObservedObject var prefs = Prefs.shared
 
     private var index: Int? {
-        prefs.remaps.firstIndex { $0.to.kind == .layer && $0.to.layer == layer.id && $0.layer == nil }
+        prefs.remaps.firstIndex { $0.to.kind == .layer && $0.to.layer == layer.id && $0.layer == nil && $0.hold == nil }
     }
 
     var body: some View {
@@ -982,9 +985,26 @@ struct ButtonsPane: View {
                 Text("Click a button's key to detect it again, and what it does to change it. The most specific remap wins: an app's own over every-app ones, then a layer's own, then a controller's own. Holding a button mapped to a click drags, and two quick presses double-click.")
             }
 
+            if usesHold || usesSlow {
+                Section {
+                    if usesHold {
+                        SliderRow(title: "Counts as held after", value: $prefs.holdTime, range: 0.15...1) { String(format: "%.2f s", $0) }
+                    }
+                    if usesSlow {
+                        SliderRow(title: "Slow mode speed", value: $prefs.slowFactor, range: 0.1...0.8) { "\(Int(($0 * 100).rounded()))%" }
+                    }
+                } header: {
+                    Text(usesHold && usesSlow ? "Holding and slow mode" : usesHold ? "Holding" : "Slow mode")
+                } footer: {
+                    if usesSlow {
+                        Text("Slow mode slows the pointer and scrolling, for small targets. With the Proteus in HID mode it slows scrolling only: there, macOS moves the pointer.")
+                    }
+                }
+            }
+
             Section {
                 if prefs.offApps.isEmpty {
-                    Text("None. Proteus Mac works in every app.").foregroundStyle(.secondary)
+                    Text("None. InputParty works in every app.").foregroundStyle(.secondary)
                 }
                 ForEach(prefs.offApps, id: \.self) { id in
                     HStack {
@@ -997,7 +1017,7 @@ struct ButtonsPane: View {
                             Image(systemName: "minus.circle")
                         }
                         .buttonStyle(.borderless)
-                        .help("Turn Proteus Mac back on in \(Apps.name(id))")
+                        .help("Turn InputParty back on in \(Apps.name(id))")
                     }
                 }
             } header: {
@@ -1008,7 +1028,7 @@ struct ButtonsPane: View {
                         .controlSize(.small)
                 }
             } footer: {
-                Text("While one of these apps is in front, Proteus Mac stands aside: nothing is remapped, the stick and buttons do what the Proteus itself sends (in HID mode, its plain keys and mouse), and other gamepads go straight to the app. Handy for games. In controller (Xbox) mode macOS can't read the Proteus without Proteus Mac, so it does nothing there.")
+                Text("While one of these apps is in front, InputParty stands aside: nothing is remapped, the stick and buttons do what the Proteus itself sends (in HID mode, its plain keys and mouse), and other gamepads go straight to the app. Handy for games. In controller (Xbox) mode macOS can't read the Proteus without InputParty, so it does nothing there.")
             }
 
             Section {
@@ -1020,6 +1040,7 @@ struct ButtonsPane: View {
             Section {
                 DisclosureGroup("Tips", isExpanded: $tipsOpen) {
                     VStack(alignment: .leading, spacing: 8) {
+                        Text("Each remap has options, behind the sliders button: do something else when held, repeat a key while held, or drag lock (press once to hold the mouse button down, again to let go). Slow Mode, under Mouse in the menu, slows the pointer for small targets.")
                         Text("Mouse buttons 6–32 and F13–F20 are great for shortcuts: no real mouse or Mac keyboard sends them, so apps like dictation or launchers can use them without clashing with anything. To keep your keyboard untouched, map Proteus buttons to F13–F20 in the Proteus app and remap those here.")
                         Text("In controller (Xbox) mode the buttons start out as A = left click, B = right click, D-pad = arrow keys and Menu = Return, and the stick click (L3) switches layers. Change or remove any of them here. Buttons with no remap do nothing.")
                     }
@@ -1040,6 +1061,9 @@ struct ButtonsPane: View {
             if let scope, !prefs.layers.contains(where: { $0.id == scope }) { self.scope = nil }
         }
     }
+
+    private var usesHold: Bool { prefs.remaps.contains { $0.hold != nil } }
+    private var usesSlow: Bool { prefs.remaps.contains { $0.to.kind == .slow || $0.hold?.kind == .slow } }
 
     private func binding(for id: UUID) -> Binding<Remap>? {
         guard prefs.remaps.contains(where: { $0.id == id }) else { return nil }
@@ -1282,15 +1306,25 @@ struct RemapRow: View {
     var delete: () -> Void
     @ObservedObject var prefs = Prefs.shared
     @ObservedObject var live = Live.shared
-    @State private var recording = false
+    @State private var recording: WritableKeyPath<Remap, Output>?   // which output a shortcut is recorded for
     @State private var monitor: Any?
-    @State private var keyOptions = false
+    @State private var options = false
 
     private var isModeButton: Bool { remap.from.map(prefs.isModeButton) ?? false }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            mainLine
+            if remap.hold != nil { holdLine }
+        }
+        .padding(.vertical, 2)
+        .onDisappear(perform: stopRecording)
+    }
+
+    /// The button, and what it does (or, with a hold action, what a quick tap does).
+    private var mainLine: some View {
         let lit = remap.from.map { live.held.contains($0) } ?? false
-        HStack(spacing: 10) {
+        return HStack(spacing: 10) {
             Button(action: detect) {
                 ButtonCap(trigger: remap.from, lit: lit, waiting: live.learning == remap.id)
             }
@@ -1304,28 +1338,19 @@ struct RemapRow: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(lit ? Color.accentColor : .secondary)
 
-            OutputMenu(output: $remap.to, recording: recording, record: startRecording)
+            if remap.hold != nil { Text("Tap").font(.callout).foregroundStyle(.secondary) }
+            OutputMenu(output: $remap.to, recording: recording == \.to, record: { startRecording(\.to) })
 
-            switch remap.to.kind {
-            case .key:   // (Record Shortcut… is in the menu)
-                Button { keyOptions.toggle() } label: {
-                    Image(systemName: "slider.horizontal.3").foregroundStyle(.secondary)
-                }
-                .buttonStyle(.borderless)
-                .help("Choose the key and modifiers by hand")
-                .popover(isPresented: $keyOptions, arrowEdge: .bottom) { keyOptionsPopover }
-            case .layer:
-                Picker("Switch, or while held", selection: $remap.to.momentary) {
-                    Text("Switch").tag(false)
-                    Text("While held").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .fixedSize()
-            case .mouse, .action:
-                EmptyView()
+            // A tap can't last, so with a hold action these always switch.
+            if remap.to.kind == .layer || remap.to.kind == .slow, remap.hold == nil { momentaryPicker($remap.to) }
+
+            Button { options.toggle() } label: {
+                Image(systemName: "slider.horizontal.3").foregroundStyle(.secondary)
             }
+            .buttonStyle(.borderless)
+            .help("Options: tap and hold, key repeat, drag lock")
+            .accessibilityLabel("Options for \(remap.from?.name ?? "unset button")")
+            .popover(isPresented: $options, arrowEdge: .bottom) { optionsPopover }
 
             Spacer(minLength: 8)
 
@@ -1342,8 +1367,33 @@ struct RemapRow: View {
             .help("Remove this remap")
             .accessibilityLabel("Remove remap for \(remap.from?.name ?? "unset button")")
         }
-        .padding(.vertical, 2)
-        .onDisappear(perform: stopRecording)
+    }
+
+    /// What holding the button does instead.
+    @ViewBuilder private var holdLine: some View {
+        if let hold = Binding($remap.hold) {
+            HStack(spacing: 10) {
+                Text("Hold").font(.callout).foregroundStyle(.secondary)
+                OutputMenu(output: hold, recording: recording == \.held, record: { startRecording(\.held) })
+                if hold.wrappedValue.kind == .layer || hold.wrappedValue.kind == .slow { momentaryPicker(hold) }
+                Button { remap.hold = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.borderless)
+                    .help("Do the same thing whether it's tapped or held")
+                    .accessibilityLabel("Remove the hold action for \(remap.from?.name ?? "unset button")")
+            }
+            .padding(.leading, 144)   // under the main line's action
+        }
+    }
+
+    private func momentaryPicker(_ output: Binding<Output>) -> some View {
+        Picker("Switch, or while held", selection: output.momentary) {
+            Text("Switch").tag(false)
+            Text("While held").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .fixedSize()
     }
 
     private func detect() {
@@ -1352,48 +1402,85 @@ struct RemapRow: View {
         Engine.shared.learn(id: remap.id) { remap.from = $0 }
     }
 
-    private var keyOptionsPopover: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Shortcut").font(.headline)
-            HStack(spacing: 12) {
-                Toggle("⌃ Ctrl", isOn: $remap.to.control)
-                Toggle("⌥ Opt", isOn: $remap.to.option)
-                Toggle("⇧ Shift", isOn: $remap.to.shift)
-                Toggle("⌘ Cmd", isOn: $remap.to.command)
+    private var optionsPopover: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if remap.to.kind == .key {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Shortcut").font(.headline)
+                    HStack(spacing: 12) {
+                        Toggle("⌃ Ctrl", isOn: $remap.to.control)
+                        Toggle("⌥ Opt", isOn: $remap.to.option)
+                        Toggle("⇧ Shift", isOn: $remap.to.shift)
+                        Toggle("⌘ Cmd", isOn: $remap.to.command)
+                    }
+                    Picker("Key", selection: $remap.to.key) {
+                        ForEach(Trigger.keyChoices, id: \.self) { Text(Trigger.keyNames[$0] ?? "?").tag($0) }
+                    }
+                    .frame(width: 220)
+                }
+                option("Repeat while held", $remap.to.repeats,
+                       "Like holding a key on a keyboard, at your Mac's key repeat speed. Good for arrows and Backspace. Stops by itself after \(Int(Engine.repeatLimit)) seconds.")
+                    .disabled(remap.hold != nil)
             }
-            .toggleStyle(.checkbox)
-            Picker("Key", selection: $remap.to.key) {
-                ForEach(Trigger.keyChoices, id: \.self) { Text(Trigger.keyNames[$0] ?? "?").tag($0) }
+            if remap.to.kind == .mouse {
+                option("Drag lock", $remap.to.lock,
+                       "Press once to hold the mouse button down, and again to let go, so you can drag without keeping the button pressed.")
             }
-            .frame(width: 220)
+            option("Do something else when held", Binding(
+                get: { remap.hold != nil },
+                set: { on in
+                    if on { remap.to.repeats = false }   // a tap is too short to repeat
+                    remap.hold = on ? Output(kind: .mouse, button: remap.to.kind == .mouse && remap.to.button == 2 ? 1 : 2) : nil
+                }),
+                   "A quick tap does one thing, and holding the button does another. The tap then happens when you let go" + (remap.to.kind == .mouse && !remap.to.lock ? ", so this button can't drag." : "."))
         }
-        .padding(14)
+        .toggleStyle(.checkbox)
+        .padding(16)
+        .frame(width: 340, alignment: .leading)
+    }
+
+    private func option(_ title: String, _ on: Binding<Bool>, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle(title, isOn: on).accessibilityHint(detail)
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 20)
+                .accessibilityHidden(true)   // the checkbox reads it
+        }
     }
 
     /// Record a shortcut: the next key pressed on the keyboard, modifiers and all.
-    private func startRecording() {
+    private func startRecording(_ output: WritableKeyPath<Remap, Output>) {
         stopRecording()
         Engine.shared.cancelLearning()
-        recording = true
+        recording = output
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let f0 = event.modifierFlags.intersection([.command, .option, .control, .shift])
             if event.keyCode == 53, f0.isEmpty { stopRecording(); return nil }   // bare Escape cancels
             guard let usage = Trigger.usageForKeyCode[Int64(event.keyCode)] else { return nil }
             let f = event.modifierFlags
-            var out = remap.to   // only now: cancelling leaves the remap as it was
+            var out = remap[keyPath: output]   // only now: cancelling leaves the remap as it was
             out.kind = .key; out.key = usage
             out.command = f.contains(.command); out.option = f.contains(.option)
             out.control = f.contains(.control); out.shift = f.contains(.shift)
-            remap.to = out
+            remap[keyPath: output] = out.tidied
             stopRecording()
             return nil   // don't let the shortcut do anything else while recording
         }
     }
 
     private func stopRecording() {
-        recording = false
+        recording = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+    }
+}
+
+private extension Remap {
+    /// What holding does, for recording a shortcut into it.
+    var held: Output {
+        get { hold ?? Output() }
+        set { hold = newValue }
     }
 }
 
@@ -1415,6 +1502,7 @@ struct OutputMenu: View {
                         item(Output.buttonName(n), output.kind == .mouse && output.button == n) { $0.kind = .mouse; $0.button = n }
                     }
                 }
+                item("Slow Mode", output.kind == .slow) { $0.kind = .slow; $0.momentary = true }
             }
             Section("Keyboard") {
                 Button("Record Shortcut…", systemImage: "record.circle", action: record)
@@ -1463,6 +1551,7 @@ struct OutputMenu: View {
         case .key: "keyboard"
         case .action: "sparkles"
         case .layer: "square.3.layers.3d"
+        case .slow: "tortoise"
         }
     }
 
@@ -1470,14 +1559,14 @@ struct OutputMenu: View {
         Button {
             var o = output
             apply(&o)
-            output = o
+            output = o.tidied
         } label: {
             if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }
 }
 
-/// A word about Aurora Glass, the developer's menu bar app, which Proteus Mac can use
+/// A word about Aurora Glass, the developer's menu bar app, which InputParty can use
 /// to flash the layer name.
 struct AuroraGlassPromo: View {
     var body: some View {
@@ -1486,7 +1575,7 @@ struct AuroraGlassPromo: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Aurora Glass").font(.headline)
                 Text(Aurora.path == nil
-                     ? "My menu bar app. Install it and Proteus Mac can flash the layer name on screen with it."
+                     ? "My menu bar app. Install it and InputParty can flash the layer name on screen with it."
                      : "Installed. Choose Aurora Glass above to flash the layer name with it.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1627,6 +1716,13 @@ struct IndicatorPane: View {
                 Text("Each press pops up next to the pointer, where the scroll badge sits, so you can see which button you hit. Training mode adds what it did (Left click, Go to Scroll…), to help you learn your layout. Off: black and white, like the menu bar.")
             }
             Section {
+                Toggle("Tell me when a controller's battery is low", isOn: $prefs.warnBattery)
+            } header: {
+                Text("Battery")
+            } footer: {
+                Text("Pops up once. Works for the Proteus in gamepad mode, and for other gamepads that report their battery. The menu shows a low battery either way.")
+            }
+            Section {
                 Toggle("Play a sound when the layer changes", isOn: $prefs.sound)
                 if prefs.sound {
                     ForEach($prefs.layers) { $layer in
@@ -1705,7 +1801,7 @@ struct GeneralPane: View {
                     Link("Aurora Glass", destination: URL(string: "https://auroraglass.app")!)
                 }
                 LabeledContent("Source") {
-                    Link("github.com/gourneau/proteus-mac", destination: URL(string: "https://github.com/gourneau/proteus-mac")!)
+                    Link("github.com/gourneau/inputparty", destination: URL(string: "https://github.com/gourneau/inputparty")!)
                 }
                 LabeledContent("License", value: "Apache 2.0")
             }
@@ -1950,7 +2046,7 @@ struct SetupView: View {
                         .labelsHidden().toggleStyle(.switch)
                 }
                 Choice(symbol: "power", title: "Open at login", more: "general", openSettings: openSettings,
-                       detail: "Start Proteus Mac when you log in, so the Proteus always works.", inline: true) {
+                       detail: "Start InputParty when you log in, so the Proteus always works.", inline: true) {
                     LoginToggle().labelsHidden().toggleStyle(.switch)
                 }
             }
@@ -1965,13 +2061,13 @@ struct SetupView: View {
         VStack(spacing: 22) {
             VStack(spacing: 8) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 80, height: 80)
-                Text("Set Up Proteus Mac").font(.title.weight(.semibold))
+                Text("Set Up InputParty").font(.title.weight(.semibold))
                 Text("Three steps. Each one checks itself off as you go.")
                     .foregroundStyle(.secondary)
             }
 
             if live.permissionLost && !live.ready {
-                Label("A permission Proteus Mac needs was turned off, so the Proteus has stopped working. Turn it back on below. If you meant to, you can quit Proteus Mac instead.",
+                Label("A permission InputParty needs was turned off, so the Proteus has stopped working. Turn it back on below. If you meant to, you can quit InputParty instead.",
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1983,10 +2079,10 @@ struct SetupView: View {
                 Step(number: 1, done: (live.inputMonitoring && live.hidOpen) || live.controllerModeOnly,
                      title: live.controllerModeOnly && !(live.inputMonitoring && live.hidOpen)
                         ? "Input Monitoring: not needed in controller (Xbox) mode" : "Allow Input Monitoring",
-                     detail: "Lets Proteus Mac read the Proteus's stick and buttons, so it can tell them apart from your keyboard and trackpad. It only listens to the Proteus, and never records or sends anything. With the dongle in controller (Xbox) mode, Proteus Mac reads it directly and this isn't needed.") {
+                     detail: "Lets InputParty read the Proteus's stick and buttons, so it can tell them apart from your keyboard and trackpad. It only listens to the Proteus, and never records or sends anything. With the dongle in controller (Xbox) mode, InputParty reads it directly and this isn't needed.") {
                     if live.inputMonitoring && !live.hidOpen {
                         Text("Allowed. macOS needs the app to restart to finish.").font(.callout)
-                        Button("Restart Proteus Mac") { AppDelegate.relaunch() }.buttonStyle(.glassProminent)
+                        Button("Restart InputParty") { AppDelegate.relaunch() }.buttonStyle(.glassProminent)
                     } else {
                         Button("Open Input Monitoring Settings") {
                             // Ask first: that's what adds the app to the list. Open Settings a
@@ -2000,7 +2096,7 @@ struct SetupView: View {
                 }
 
                 Step(number: 2, done: live.accessibility && live.tapOn, title: "Allow Accessibility",
-                     detail: "Lets Proteus Mac turn the stick's movement into scrolling, and stop the mode button from typing.") {
+                     detail: "Lets InputParty turn the stick's movement into scrolling, and stop the mode button from typing.") {
                     Button("Open Accessibility Settings") {
                         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
                         openPrivacy("Privacy_Accessibility")
@@ -2017,7 +2113,7 @@ struct SetupView: View {
                                       ? "Wireless dongle plugged in, in controller (Xbox) mode. Works directly."
                                       : "Wireless dongle plugged in")
                                    : live.usbProducts.contains(proteusGIPProduct)
-                                   ? (live.gipError.map { "The wireless dongle is in controller (Xbox) mode, but Proteus Mac can't open it: \($0). Trying again…" }
+                                   ? (live.gipError.map { "The wireless dongle is in controller (Xbox) mode, but InputParty can't open it: \($0). Trying again…" }
                                       ?? "The wireless dongle is in controller (Xbox) mode. Connecting…")
                                    : live.usbProducts.contains(proteusCableProduct)
                                    ? "Connected by USB cable. That charges it and lets Byowave's configurator reach it, but the stick and buttons only reach your Mac through the wireless dongle: plug that in too."
@@ -2107,10 +2203,10 @@ struct StatusLine: View {
 struct NotInListHelp: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Turn on Proteus Mac in the list. Not there? Click + and choose it, or drag it in from Finder:")
+            Text("Turn on InputParty in the list. Not there? Click + and choose it, or drag it in from Finder:")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Show Proteus Mac in Finder") {
+            Button("Show InputParty in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
             }
             .buttonStyle(.glass)

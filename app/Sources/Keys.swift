@@ -15,12 +15,14 @@ enum Keys {
     private static let modifierKeys: [(CGEventFlags, CGKeyCode)] =
         [(.maskControl, 59), (.maskAlternate, 58), (.maskShift, 56), (.maskCommand, 55)]
 
-    static func post(_ code: CGKeyCode, down: Bool, flags: CGEventFlags) {
+    /// `again`: a repeat of a key that's still down, marked the way a keyboard marks them.
+    static func post(_ code: CGKeyCode, down: Bool, flags: CGEventFlags, again: Bool = false) {
         guard let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return }
         // Keep what the key itself carries on a real keyboard: Fn on arrows, F keys, Home and
         // so on. Shortcuts like Show Desktop (F11) only match with it.
         e.flags = flags.union(e.flags.intersection([.maskSecondaryFn, .maskNumericPad]))
         e.setIntegerValueField(.eventSourceUserData, value: proteusEventMarker)
+        if again { e.setIntegerValueField(.keyboardEventAutorepeat, value: 1) }
         e.post(tap: .cghidEventTap)
     }
 

@@ -45,7 +45,7 @@ enum MenuIcon {
             return true
         }
         img.isTemplate = true
-        img.accessibilityDescription = "Proteus Mac: stick \(action.title.lowercased())"
+        img.accessibilityDescription = "InputParty: stick \(action.title.lowercased())"
         return img
     }
 
@@ -73,7 +73,7 @@ enum MenuIcon {
             return true
         }
         img.isTemplate = true
-        img.accessibilityDescription = "Proteus Mac: controller asleep"
+        img.accessibilityDescription = "InputParty: controller asleep"
         return img
     }
 }
@@ -125,6 +125,21 @@ final class HUD {
             text = lines
         }
         present(NSStackView(views: [icon, text]), place: place)
+    }
+
+    /// A few words with a symbol, for something you'd otherwise have to guess: slow mode
+    /// switched on, a button left down by drag lock, a low battery.
+    func say(_ symbol: String, _ text: String, for seconds: Double = 0.8) {
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+        icon.contentTintColor = .labelColor
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 14, weight: .semibold)
+        levelBar = nil; levelIcon = nil
+        present(NSStackView(views: [icon, label]), place: Prefs.shared.hudPlace)
+        if seconds > 0.8 { scheduleHide(after: seconds) }
+        // VoiceOver can't see a pop-up in a background app.
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     /// A volume level bar while the stick changes the volume. Stays put while it
@@ -189,7 +204,7 @@ final class HUD {
 
     private var generation = 0
 
-    private func scheduleHide() {
+    private func scheduleHide(after seconds: Double = 0.8) {
         hideWork?.cancel()
         generation += 1
         let mine = generation
@@ -205,7 +220,7 @@ final class HUD {
             })
         }
         hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     private func makePanel() -> NSPanel {

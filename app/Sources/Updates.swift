@@ -8,8 +8,8 @@ import AppKit
 import Security
 
 enum Updates {
-    static let releasesPage = URL(string: "https://github.com/gourneau/proteus-mac/releases/latest")!
-    private static let api = URL(string: "https://api.github.com/repos/gourneau/proteus-mac/releases/latest")!
+    static let releasesPage = URL(string: "https://github.com/gourneau/inputparty/releases/latest")!
+    private static let api = URL(string: "https://api.github.com/repos/gourneau/inputparty/releases/latest")!
 
     static var current: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -21,7 +21,7 @@ enum Updates {
     static func check(_ done: @escaping (Result<Release?, Error>) -> Void) {
         var request = URLRequest(url: api, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("ProteusMac", forHTTPHeaderField: "User-Agent")
+        request.setValue("InputParty", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { data, _, error in
             let result: Result<Release?, Error>
             if let error {
@@ -123,7 +123,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     func download() {
         guard case .available(let release) = state, let zip = release.zip else { return }
         var request = URLRequest(url: zip, timeoutInterval: 120)
-        request.setValue("ProteusMac", forHTTPHeaderField: "User-Agent")
+        request.setValue("InputParty", forHTTPHeaderField: "User-Agent")
         let session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
         self.session = session
         state = .downloading(release, received: 0, total: 0)
@@ -150,7 +150,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
             return
         }
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-        let dest = downloads.appendingPathComponent("ProteusMac-\(release.version).zip")
+        let dest = downloads.appendingPathComponent("InputParty-\(release.version).zip")
         do {
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.moveItem(at: location, to: dest)
@@ -203,7 +203,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     private static func install(zip: URL) -> Result<URL, InstallFailure> {
         let fm = FileManager.default
-        let work = fm.temporaryDirectory.appendingPathComponent("ProteusMacUpdate-\(UUID().uuidString)")
+        let work = fm.temporaryDirectory.appendingPathComponent("InputPartyUpdate-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: work) }
         do {
             try fm.createDirectory(at: work, withIntermediateDirectories: true)
@@ -216,7 +216,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
                     .first(where: { $0.pathExtension == "app" }) else {
                 return .failure(.init("The download doesn't contain the app."))
             }
-            guard isOurs(newApp) else { return .failure(.init("The downloaded app isn't signed by Proteus Mac's developer, so it wasn't installed.")) }
+            guard isOurs(newApp) else { return .failure(.init("The downloaded app isn't signed by InputParty's developer, so it wasn't installed.")) }
             let version = NSDictionary(contentsOf: newApp.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String
             guard let version, Updates.isNewer(version, than: Updates.current) else {
                 return .failure(.init("The download is version \(version ?? "unknown"), which isn't newer than this one, so it wasn't installed."))
@@ -225,7 +225,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
             let target = folder.appendingPathComponent(newApp.lastPathComponent)
             // Bring it next to the old one first: a full disk or a permission problem shows up
             // here, before anything is touched. The swap itself is then only renames.
-            let staged = folder.appendingPathComponent(".ProteusMacUpdate-\(UUID().uuidString).app")
+            let staged = folder.appendingPathComponent(".InputPartyUpdate-\(UUID().uuidString).app")
             defer { try? fm.removeItem(at: staged) }   // (gone already if all went well)
             try fm.moveItem(at: newApp, to: staged)
             var trashed: [(from: URL, to: URL)] = []
@@ -246,7 +246,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
     }
 
-    /// Signed with Proteus Mac's Developer ID and app ID, and intact.
+    /// Signed with InputParty's Developer ID and app ID, and intact.
     private static func isOurs(_ app: URL) -> Bool {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }

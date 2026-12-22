@@ -153,6 +153,7 @@ final class Engine {
         guard off != aside else { return }
         aside = off
         if off {   // let go of anything held, so nothing stays down in the app
+            letGoOfExtras()
             for (held, _) in activeOutputs { finishHeld(held, now: CACurrentMediaTime()) }
             releaseCommand()
             motion.stop()
@@ -166,15 +167,15 @@ final class Engine {
 
     /// The remap for a button: the most specific one wins. An app's own beats every-app
     /// ones, then a layer's own, then a controller's own.
-    private func remap(_ trigger: Trigger, app: String?, source: String) -> Output? {
+    private func remap(_ trigger: Trigger, app: String?, source: String) -> Remap? {
         let id = layer(of: source).id
-        var best: (score: Int, out: Output)?
+        var best: (score: Int, remap: Remap)?
         for r in prefs.remaps where r.from == trigger && (r.layer == nil || r.layer == id) && (r.app == nil || r.app == app)
                                     && (r.controller == nil || r.controller == source) {
             let score = (r.app != nil ? 4 : 0) + (r.layer != nil ? 2 : 0) + (r.controller != nil ? 1 : 0)
-            if best == nil || score > best!.score { best = (score, r.to) }
+            if best == nil || score > best!.score { best = (score, r) }
         }
-        return best?.out
+        return best?.remap
     }
 
     /// Switch a controller's layer (the one used last, if not said).
@@ -262,6 +263,21 @@ final class Engine {
     private var heldOutputButtons: [Int64] = [] // mouse buttons a remap is holding down (for drags)
     private var activeOutputs: [Held: Output] = [:] // what each held button did, so release matches press
     private var lastClick = (button: Int64(-1), time: 0.0, count: Int64(0), at: CGPoint.zero)
+
+    // The extras a remap can turn on. All off unless someone chose them.
+    /// Buttons with a second job for holding (Remap.hold), down but not yet a tap or a hold.
+    private var undecided: [Held: (remap: Remap, work: DispatchWorkItem)] = [:]
+    /// The key repeating while its button is held. One at a time, like a keyboard: the newest.
+    private var repeating: (held: Held, timer: Timer)?
+    /// Mouse buttons left down by drag lock, and the controller button that did it.
+    private var locked: [Int64: Held] = [:]
+    /// Slow mode: buttons holding it on, and whether a press has switched it on.
+    private var slowHolds: Set<Held> = []
+    private var slowOn = false
+    /// How much of the usual speed the pointer and scrolling get right now.
+    private var pace: Double { slowOn || !slowHolds.isEmpty ? prefs.slowFactor : 1 }
+    /// A repeat always ends by itself, so a controller that dies mid-press can't type forever.
+    static let repeatLimit = 10.0   // seconds
     /// Buttons the app in front got itself (it was in "Turn off in these apps"): it gets their release too.
     private var passedDown: Set<Trigger> = []
 
@@ -411,6 +427,7 @@ final class Engine {
     /// Let go of buttons whose release will never arrive (unplugged, permission gone, asleep).
     private func releaseHeld(where match: (Held) -> Bool) {
         let now = CACurrentMediaTime()
+        letGoOfExtras(where: match)
         for (held, press) in presses where press.held && match(held) {
             button(held.trigger, down: false, now: now, source: held.source)
         }
@@ -535,6 +552,7 @@ final class Engine {
         padKeys = Dictionary(list.map { ($0.id, Prefs.padKey($0.name)) }, uniquingKeysWith: { a, _ in a })
         live.set(\.gamepads, list)
         if pads.inUse, grew { prefs.addControllerDefaults() }
+        warnAboutBatteries()
         updateFreeze()
         if grew { askAboutGamepads() }
     }
@@ -561,6 +579,7 @@ final class Engine {
     private func padReleased(_ id: UInt64) {
         guard gipStates[id] != nil else { return }
         let source = key(id), before = buttons(of: source)
+        letGoOfExtras { $0.source == source }
         gipStates[id] = nil
         gipChanged(source: source, buttonsBefore: before, now: CACurrentMediaTime())
     }
@@ -570,19 +589,37 @@ final class Engine {
         if status == nil || status?.open == false, gipStates[id] != nil {
             // Let go of anything only it was holding (another dongle may hold the same button).
             let source = key(id), before = buttons(of: source)
+            letGoOfExtras { $0.source == source && $0.trigger.isGIP }
             gipStates[id] = nil
             gipChanged(source: source, buttonsBefore: before, now: CACurrentMediaTime())
         }
         let open = gipStatus.values.filter(\.open)
+        // The controller switched off: its buttons came up by themselves, but not a drag lock.
+        if status?.linked == false, !open.contains(where: { $0.linked == true }) {
+            letGoOfExtras { $0.source == Prefs.proteusKey && $0.trigger.isGIP }
+        }
         gipDongles = open.count
         live.set(\.gipOpen, !open.isEmpty)
         live.set(\.gipLinked, open.contains { $0.linked == true })
         live.set(\.gipAsleep, !open.isEmpty && open.allSatisfy { $0.linked == false })
         live.set(\.gipBattery, open.first { $0.linked == true && $0.batteryType != 0 }?.batteryLevel)
         live.set(\.gipError, open.isEmpty ? gipStatus.values.compactMap(\.error).first : nil)
+        warnAboutBatteries()
         if !open.isEmpty {
             prefs.addControllerDefaults()
             UserDefaults.standard.set(true, forKey: "gipWorked")   // so Setup doesn't insist on Input Monitoring
+        }
+    }
+
+    private var warnedLow: Set<String> = []
+    /// Say once that a controller in use is running low (off unless turned on in Indicator).
+    /// It can say so again only after a charge: a level on the edge goes back and forth.
+    private func warnAboutBatteries() {
+        let batteries = live.batteries
+        warnedLow = warnedLow.filter { name in batteries.contains { $0.name == name && $0.level < 2 && !$0.charging } }
+        guard prefs.warnBattery else { return }
+        for b in batteries where b.level == 0 && !b.charging && warnedLow.insert(b.name).inserted {
+            HUD.shared.say("battery.25percent", "\(b.name) battery is low", for: 4)
         }
     }
 
@@ -668,7 +705,7 @@ final class Engine {
         let dz = min(prefs.gipDeadZone, 0.9)
         guard tilt > dz else { pointerRem = .zero; return }
         let t = (min(tilt, 1) - dz) / (1 - dz)
-        let speed = pow(t, gipPointerCurve) * prefs.gipPointerSpeed
+        let speed = pow(t, gipPointerCurve) * prefs.gipPointerSpeed * pace
         pointerRem.x += nx / tilt * speed * dt
         pointerRem.y += ny / tilt * speed * dt
         let dx = pointerRem.x.rounded(.towardZero), dy = pointerRem.y.rounded(.towardZero)
@@ -710,6 +747,10 @@ final class Engine {
         if !down {
             PressBadge.shared.released(trigger)
             holdToStop?.cancel()
+            if let quick = undecided.removeValue(forKey: me) {   // let go in time: a tap
+                quick.work.cancel()
+                tap(quick.remap.to, by: me, now: now)
+            }
             finishHeld(me, now: now)
             return
         }
@@ -734,6 +775,12 @@ final class Engine {
         // An app in "Turn off in these apps" is in front: leave its buttons alone.
         if aside { return }
 
+        // Another button is down that holds a layer or slow mode, but not for long enough to
+        // count yet: pressing this one too says it's meant as a hold.
+        for (other, u) in undecided where other.source == source {
+            if let hold = u.remap.hold, hold.kind == .slow || hold.kind == .layer && hold.momentary { decideHold(other) }
+        }
+
         let (result, mapped) = describe(trigger, app: live.frontApp, source: source)
         report(trigger, result, mapped: mapped, source: source)
         if prefs.isModeButton(trigger) {
@@ -746,15 +793,91 @@ final class Engine {
             }
             return
         }
-        guard let out = remap(trigger, app: live.frontApp, source: source) else { return }
-        activeOutputs[me] = out
+        guard let r = remap(trigger, app: live.frontApp, source: source) else { return }
         Stats.shared.add(.buttonPresses)
-        if out.kind == .layer {
-            guard let target = prefs.layers.firstIndex(where: { $0.id == out.layer }) else { return }
-            if out.momentary { holdLayer(target, by: me) } else { setLayer(target, source: source) }
-        } else {
-            post(out, down: true, now: now)
+        guard r.hold != nil else { begin(r.to, by: me, now: now); return }
+        let work = DispatchWorkItem { [weak self] in self?.decideHold(me) }
+        undecided[me] = (r, work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + prefs.holdTime, execute: work)
+    }
+
+    /// Start what a button does, for as long as it's held.
+    private func begin(_ out: Output, by me: Held, now: Double) {
+        if out.kind == .mouse {
+            let b = Self.mouseButton(out)
+            // Any press of a mouse button that drag lock left down lets go of it, and only that.
+            if locked[b] != nil { unlock(b, now: now); return }
+            if out.lock {
+                locked[b] = me
+                post(out, down: true, now: now)
+                HUD.shared.say("lock.fill", "\(Output.buttonName(out.button)) held")
+                return
+            }
         }
+        activeOutputs[me] = out
+        switch out.kind {
+        case .layer:
+            guard let target = prefs.layers.firstIndex(where: { $0.id == out.layer }) else { return }
+            if out.momentary { holdLayer(target, by: me) } else { setLayer(target, source: me.source) }
+        case .slow:
+            if out.momentary { slowHolds.insert(me) } else { switchSlow() }
+        case .mouse, .key, .action:
+            post(out, down: true, now: now)
+            if out.kind == .key, out.repeats { startRepeating(out, by: me) }
+        }
+    }
+
+    /// A quick press of a button that also has a job for holding. A layer or slow mode
+    /// "while held" can't be tapped, so a tap switches to it.
+    private func tap(_ out: Output, by me: Held, now: Double) {
+        var out = out
+        out.momentary = false; out.repeats = false
+        begin(out, by: me, now: now)
+        finishHeld(me, now: now)
+    }
+
+    /// Held long enough (or another button was pressed on top): do what holding does.
+    private func decideHold(_ me: Held) {
+        guard let u = undecided.removeValue(forKey: me), let hold = u.remap.hold else { return }
+        u.work.cancel()
+        report(me.trigger, inWords(hold), mapped: true, source: me.source)
+        begin(hold, by: me, now: CACurrentMediaTime())
+    }
+
+    private func switchSlow() {
+        slowOn.toggle()
+        HUD.shared.say(slowOn ? "tortoise.fill" : "hare.fill", slowOn ? "Slow mode on" : "Slow mode off")
+    }
+
+    private static func mouseButton(_ out: Output) -> Int64 { Int64(max(1, min(32, out.button)) - 1) }
+
+    /// Let go of a mouse button that drag lock left down.
+    private func unlock(_ b: Int64, now: Double) {
+        guard locked.removeValue(forKey: b) != nil else { return }
+        post(Output(kind: .mouse, button: Int(b) + 1), down: false, now: now)
+    }
+
+    /// Repeat a held key at the Mac's own key repeat speed. If key repeat is off in System
+    /// Settings its delay is endless; this was asked for button by button, so still repeat.
+    private func startRepeating(_ out: Output, by me: Held) {
+        repeating?.timer.invalidate()
+        let every = min(max(NSEvent.keyRepeatInterval, 0.03), 0.15)
+        let start = Date().addingTimeInterval(min(max(NSEvent.keyRepeatDelay, 0.2), 1))
+        let end = start.addingTimeInterval(Self.repeatLimit)
+        let timer = Timer(fire: start, interval: every, repeats: true) { [weak self] t in
+            guard let self, self.repeating?.held == me, self.activeOutputs[me] != nil, Date() < end else { t.invalidate(); return }
+            self.sendKey(out, down: true, again: true)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        repeating = (me, timer)
+    }
+
+    /// Let go of the extras: a press still waiting to be a tap or a hold is dropped (not
+    /// sent), and a drag lock is let go. For when the controller goes away, the Mac sleeps,
+    /// an app in "Turn off in these apps" comes to the front, or we quit.
+    private func letGoOfExtras(where match: (Held) -> Bool = { _ in true }) {
+        for (held, u) in undecided where match(held) { u.work.cancel(); undecided[held] = nil }
+        for (b, held) in locked where match(held) { unlock(b, now: CACurrentMediaTime()) }
     }
 
     /// A layer for as long as a button is held.
@@ -786,6 +909,7 @@ final class Engine {
         holdToStop?.cancel(); holdToStop = nil
         live.set(\.testing, on)
         guard on else { return }
+        letGoOfExtras()
         let end = DispatchWorkItem { [weak self] in self?.setTesting(false) }
         testTimeout = end
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.testingLasts, execute: end)
@@ -794,10 +918,11 @@ final class Engine {
     /// What a press does in the current layer, in words.
     private func describe(_ trigger: Trigger, app: String?, source: String) -> (String, Bool) {
         if prefs.isModeButton(trigger) { return ("Mode button: switches layers", true) }
-        if let out = remap(trigger, app: app, source: source) {
-            guard out.kind == .layer else { return (out.name, true) }
-            let target = prefs.layers.first { $0.id == out.layer }?.name ?? "a layer"
-            return (out.momentary ? "\(target) while held" : "Go to \(target)", true)
+        if let r = remap(trigger, app: app, source: source) {
+            guard let hold = r.hold else { return (inWords(r.to), true) }
+            var quick = r.to
+            quick.momentary = false; quick.repeats = false   // as tap() does it
+            return ("\(inWords(quick)) · hold: \(inWords(hold))", true)
         }
         if trigger.page == 0x07 {
             return (prefs.blockUnmapped ? "Not remapped, blocked" : "Not remapped, types \(trigger.name)", false)
@@ -805,14 +930,25 @@ final class Engine {
         return ("Not remapped", false)
     }
 
+    private func inWords(_ out: Output) -> String {
+        switch out.kind {
+        case .layer:
+            let target = prefs.layers.first { $0.id == out.layer }?.name ?? "a layer"
+            return out.momentary ? "\(target) while held" : "Go to \(target)"
+        case .slow: return out.momentary ? "Slow while held" : "Slow mode on or off"
+        default: return out.name
+        }
+    }
+
     private var pressCount = 0
     /// A button let go: undo whatever its press did, even if the layer or app changed since.
     private func finishHeld(_ held: Held, now: Double) {
         guard let out = activeOutputs.removeValue(forKey: held) else { return }
-        if out.kind == .layer {
-            if out.momentary { endHold(held) }
-        } else {
-            post(out, down: false, now: now)
+        if repeating?.held == held { repeating?.timer.invalidate(); repeating = nil }
+        switch out.kind {
+        case .layer: if out.momentary { endHold(held) }
+        case .slow: slowHolds.remove(held)
+        case .mouse, .key, .action: post(out, down: false, now: now)
         }
     }
 
@@ -825,6 +961,7 @@ final class Engine {
 
     /// Hand the next Proteus button press to `done` (for Detect in Settings).
     func learn(id: UUID, _ done: @escaping (Trigger) -> Void) {
+        letGoOfExtras()
         learner = done
         live.set(\.learning, id)
         learnTimeout?.cancel()
@@ -843,7 +980,7 @@ final class Engine {
         let event: CGEvent?
         switch out.kind {
         case .mouse:
-            let b = Int64(max(1, min(32, out.button)) - 1)
+            let b = Self.mouseButton(out)
             let type: CGEventType = b == 0 ? (down ? .leftMouseDown : .leftMouseUp)
                 : b == 1 ? (down ? .rightMouseDown : .rightMouseUp)
                 : (down ? .otherMouseDown : .otherMouseUp)
@@ -864,27 +1001,32 @@ final class Engine {
                 heldOutputButtons.removeAll { $0 == b }
             }
             event?.setIntegerValueField(.mouseEventClickState, value: lastClick.button == b ? lastClick.count : 1)
-        case .layer:
+        case .layer, .slow:
             return
         case .action:
             if down { out.system.perform() }
             return
         case .key:
-            // Like a keyboard: modifiers down, key down ... key up, modifiers up.
-            guard let code = Trigger.keyCodes[out.key] else { return }
-            var flags: CGEventFlags = []
-            if out.command { flags.insert(.maskCommand) }
-            if out.option { flags.insert(.maskAlternate) }
-            if out.control { flags.insert(.maskControl) }
-            if out.shift { flags.insert(.maskShift) }
-            if down { Keys.modifiers(flags, down: true) }
-            Keys.post(CGKeyCode(code), down: down, flags: flags)
-            if !down { Keys.modifiers(flags, down: false) }
+            sendKey(out, down: down)
             return
         }
         guard let event else { return }
         event.setIntegerValueField(.eventSourceUserData, value: proteusEventMarker)
         event.post(tap: .cghidEventTap)
+    }
+
+    /// A key like a keyboard sends it: modifiers down, key down ... key up, modifiers up.
+    /// `again`: a repeat, with everything still down.
+    private func sendKey(_ out: Output, down: Bool, again: Bool = false) {
+        guard let code = Trigger.keyCodes[out.key] else { return }
+        var flags: CGEventFlags = []
+        if out.command { flags.insert(.maskCommand) }
+        if out.option { flags.insert(.maskAlternate) }
+        if out.control { flags.insert(.maskControl) }
+        if out.shift { flags.insert(.maskShift) }
+        if down, !again { Keys.modifiers(flags, down: true) }
+        Keys.post(CGKeyCode(code), down: down, flags: flags, again: again)
+        if !down { Keys.modifiers(flags, down: false) }
     }
 
     // MARK: Scrolling
@@ -980,7 +1122,8 @@ final class Engine {
                 boost = 1 + (prefs.maxBoost - 1) * r * r * (3 - 2 * r)   // smoothstep
             }
             level = pow(t, prefs.curve)
-            speed = level * prefs.topSpeed * boost
+            if act == .scroll, pace < 1 { boost = 1; holdTime = 0 }   // slow mode: no speeding up
+            speed = level * prefs.topSpeed * boost * (act == .scroll ? pace : 1)
 
             if act == .appSwitcher || act == .spaces {
                 stepAction = act
@@ -1148,6 +1291,7 @@ final class Engine {
     func releaseAll() {
         // First what buttons are holding down: once we've quit, nothing else will release it.
         onLayerChange = nil   // (without announcing a layer on the way out)
+        letGoOfExtras()
         for (held, _) in activeOutputs { finishHeld(held, now: CACurrentMediaTime()) }
         motion.stop()
         gip.stop()   // and leave the dongle unconfigured, as we found it
@@ -1254,6 +1398,12 @@ final class Engine {
             // keyboard or mouse: not ours, so it goes straight through without waiting.
             let sender = EventSender.isProteus(event)
             let isUp = [.keyUp, .leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type)
+            // Another mouse's click ends a drag lock: the system has the button up now. (Only
+            // when it's sure to be another mouse: if it was ours, the button is still down.)
+            if isUp, type != .keyUp, sender == false {
+                let b = event.getIntegerValueField(.mouseEventButtonNumber)
+                if locked.removeValue(forKey: b) != nil { heldOutputButtons.removeAll { $0 == b } }
+            }
             // An app got this press itself, so it gets the release, even if another app is in
             // front by now (a click on another window does that).
             if sender == true, isUp, let trigger, passedDown.remove(trigger) != nil { return pass }

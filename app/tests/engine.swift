@@ -2,6 +2,8 @@
 // Copyright 2026 Joshua Gourneau
 //
 // Tests for the engine and settings, run by ../test.sh. Events are recorded, never sent.
+// Two parts that don't depend on each other, so they can run side by side: "basics" and
+// "extras" (tap or hold, key repeat, drag lock, slow mode). With no argument, both.
 
 import AppKit
 var log: [String] = []
@@ -25,6 +27,8 @@ func T(_ u: UInt32) -> Trigger { Trigger(page: 7, usage: u) }
 func press(_ t: Trigger, _ d: Bool, _ s: String = Prefs.proteusKey) { e.button(t, down: d, now: t0(), source: s) }
 p.remaps = [Remap(from: T(4), to: Output(kind: .mouse, button: 1)), Remap(from: T(5), to: Output(kind: .key, key: 6, command: true)),
             Remap(from: T(6), to: Output(kind: .layer, layer: S.id, momentary: true)), Remap(from: T(7), to: Output(kind: .layer, layer: V.id, momentary: true))]
+let part = CommandLine.arguments.dropFirst().first
+if part != "extras" {
 // unplug while holding
 e.devices = 1; press(T(4), true); press(T(5), true); press(T(6), true)
 check("held", log == ["L1","K55","K8"] && e.layer.name == "S", log)
@@ -42,7 +46,7 @@ press(p.trigger, true); e.setTesting(true); press(p.trigger, false); check("rele
 // reorder, delete, edit
 p.layers = [V, P, S, A]; e.layersEdited(); check("reorder keeps V", e.layer.name == "V")
 p.layers = [P, S, A]; e.layersEdited(); check("deleted -> first", e.layer.name == "P" && live.action == .pointer)
-var before = e.shown?.stick; p.layers[0].stick = .scroll; e.layersEdited(); check("edit re-applied", before == .pointer && e.shown?.stick == .scroll && e.clock.running)
+let before = e.shown?.stick; p.layers[0].stick = .scroll; e.layersEdited(); check("edit re-applied", before == .pointer && e.shown?.stick == .scroll && e.clock.running)
 p.layers[0].stick = .pointer; e.layersEdited(); check("clock stops", !e.clock.running)
 p.behavior = .hold; press(p.trigger, true); let heldL = e.layer.name; p.linkLayers = true; e.layersLinkChanged(); press(p.trigger, false)
 check("link mid-hold", heldL == "S" && e.layer.name == "P" && live.layerName == "P", e.layer.name); p.linkLayers = false; e.layersLinkChanged(); p.behavior = .toggle
@@ -79,4 +83,53 @@ p.addControllerDefaults(); check("controller defaults return", p.remaps.contains
 check("junk refused", p.importData(Data("[]".utf8)) == nil)
 // quit while holding
 log = []; press(T(5), true); press(T(6), true); e.releaseAll(); check("quit lets go", log == ["K55","K8","k8","k55"], log)
+}
+if part != "basics" {
+// tap or hold: a tap on release, the hold after a moment, dropped when the controller goes
+let R = Trigger(gip: .rb), Y2 = Trigger(gip: .y)
+func remapOnly(_ r: [Remap]) { p.remaps = r; e.setLayer(0, source: hid) }
+p.holdTime = 0.15; p.layers = [P, S, V, A]; e.layersEdited()
+remapOnly([Remap(from: R, to: Output(kind: .key, key: 0x28), hold: Output(kind: .mouse, button: 1))])
+log = []; press(R, true); check("nothing yet", log.isEmpty, log); press(R, false); check("tap", log == ["K36","k36"], log)
+log = []; press(R, true); spin(0.25); check("hold", log == ["L1"], log); press(R, false); check("hold ends", log == ["L1","l"], log)
+log = []; press(R, true); e.releaseHeld { _ in true }; spin(0.25); check("unplugged while deciding: nothing", log.isEmpty && e.undecided.isEmpty, log)
+log = []; press(R, true); e.setTesting(true); press(R, false); spin(0.25); check("testing while deciding: nothing", log.isEmpty, log); e.setTesting(false)
+// a second button turns a layer hold into a hold at once
+remapOnly([Remap(from: R, to: Output(kind: .key, key: 0x28), hold: Output(kind: .layer, layer: S.id, momentary: true)),
+           Remap(from: Y2, to: Output(kind: .mouse, button: 2)), Remap(from: Y2, to: Output(kind: .key, key: 4), layer: S.id)])
+log = []; press(R, true); press(Y2, true); check("second button gets the held layer", e.layer.name == "S" && log == ["K0"], log)
+press(Y2, false); press(R, false); check("and back", e.layer.name == "P" && log == ["K0","k0"], log)
+remapOnly([Remap(from: R, to: Output(kind: .layer, layer: S.id, momentary: true), hold: Output(kind: .slow, momentary: true))])
+press(R, true); press(R, false); check("tapped layer switches", e.layer.name == "S"); e.setLayer(0)
+press(R, true); spin(0.25); check("slow while held", e.pace == p.slowFactor); press(R, false); check("full speed again", e.pace == 1)
+// slow mode as a switch
+remapOnly([Remap(from: R, to: Output(kind: .slow))])
+press(R, true); press(R, false); check("slow on", e.pace < 1); press(R, true); press(R, false); check("slow off", e.pace == 1)
+// key repeat: repeats while held, stops on release, one at a time
+remapOnly([Remap(from: R, to: Output(kind: .key, key: 0x51, repeats: true)), Remap(from: Y2, to: Output(kind: .key, key: 0x52, repeats: true))])
+let wait = min(max(NSEvent.keyRepeatDelay, 0.2), 1) + 0.4
+log = []; press(R, true); spin(wait); let many = log.filter { $0 == "K125" }.count; press(R, false)
+check("repeats", many > 2 && log.last == "k125" && e.repeating == nil, log); log = []; spin(0.3); check("stops on release", log.isEmpty, log)
+press(R, true); press(Y2, true); log = []; spin(wait); check("newest key repeats", !log.contains("K125") && log.contains("K126"), log); press(R, false); press(Y2, false)
+press(R, true); spin(wait); e.releaseHeld { _ in true }; log = []; spin(0.3); check("unplugged: stops", log.isEmpty && e.activeOutputs.isEmpty, log)
+remapOnly([Remap(from: R, to: Output(kind: .key, key: 0x51))]); log = []; press(R, true); spin(wait); press(R, false); check("no repeat unless asked", log == ["K125","k125"], log)
+// drag lock: stays down, the next press lets go, and so does going away
+remapOnly([Remap(from: R, to: Output(kind: .mouse, button: 1, lock: true)), Remap(from: Y2, to: Output(kind: .mouse, button: 1))])
+log = []; press(R, true); press(R, false); check("locked", log == ["L1"] && e.heldOutputButtons == [0], log); press(R, true); press(R, false); check("unlocked", log == ["L1","l"] && e.locked.isEmpty && e.heldOutputButtons.isEmpty, log)
+press(R, true); press(R, false); log = []; press(Y2, true); press(Y2, false); check("a plain click lets go, and only that", log == ["l"] && e.locked.isEmpty, log)
+press(R, true); press(R, false); log = []; e.willSleep(); check("sleep lets go of the drag", log == ["l"] && e.locked.isEmpty, log)
+press(R, true); press(R, false); log = []; e.gipStatusChanged(9, { var s = GIPStatus(); s.open = true; s.linked = false; return s }()); check("controller off lets go", log == ["l"], log); e.gipStatusChanged(9, nil)
+// it all survives a save and a file; an unknown hold loses only the hold
+p.remaps = [Remap(from: R, to: Output(kind: .key, key: 0x51, repeats: true), hold: Output(kind: .slow, momentary: true)), Remap(from: Y2, to: Output(kind: .mouse, lock: true))]
+let extras = p.remaps, file = p.exportData()!; p.load(); check("saved", p.remaps == extras)
+check("exported", p.importData(file) == 0 && p.remaps == extras)
+var f2 = try! JSONSerialization.jsonObject(with: file) as! [String: Any]; var r2 = f2["remaps"] as! [[String: Any]]; r2[0]["hold"] = ["kind": "teleport"]; f2["remaps"] = r2
+check("unknown hold", p.importData(try! JSONSerialization.data(withJSONObject: f2)) == 1 && p.remaps.count == 2 && p.remaps[0].hold == nil && p.remaps[0].to.repeats)
+f2["remaps"] = [["id": UUID().uuidString, "from": ["page": 7, "usage": 5], "to": ["kind": "key", "key": 6]]]; f2["app"] = "Proteus Mac"
+check("a file from before the new name", p.importData(try! JSONSerialization.data(withJSONObject: f2)) == 0 && p.remaps.count == 1 && p.remaps[0].hold == nil && !p.remaps[0].to.repeats)
+f2["app"] = "Something Else"; check("someone else's file refused", p.importData(try! JSONSerialization.data(withJSONObject: f2)) == nil)
+// quit with a drag locked and a press undecided
+remapOnly([Remap(from: R, to: Output(kind: .mouse, button: 1, lock: true)), Remap(from: Y2, to: Output(kind: .key, key: 0x28), hold: Output(kind: .slow, momentary: true))])
+press(R, true); press(R, false); press(Y2, true); log = []; e.releaseAll(); spin(0.25); check("quit lets go of extras", log == ["l"], log)
+}
 print(fails == 0 ? "ALL PASS" : "\(fails) FAILED"); exit(fails == 0 ? 0 : 1)
