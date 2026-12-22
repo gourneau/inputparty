@@ -836,10 +836,14 @@ struct LayerRow: View {
         let goes = { (r: Remap) in r.layer == layer.id || (r.to.kind == .layer && r.to.layer == layer.id) }
         let holdsIt = { (r: Remap) in r.hold?.kind == .layer && r.hold?.layer == layer.id }
         let count = prefs.remaps.filter(goes).count
-        if count > 0 {
+        let holds = prefs.remaps.filter { holdsIt($0) && !goes($0) }.count
+        if count + holds > 0 {
             let a = NSAlert()
             a.messageText = "Remove the “\(layer.name)” layer?"
-            a.informativeText = "\(count == 1 ? "One button remap goes" : "\(count) button remaps go") with it. This can't be undone."
+            a.informativeText = [
+                count == 0 ? nil : count == 1 ? "One button remap goes with it." : "\(count) button remaps go with it.",
+                holds == 0 ? nil : holds == 1 ? "One button loses what it does when held." : "\(holds) buttons lose what they do when held.",
+                "This can't be undone."].compactMap { $0 }.joined(separator: " ")
             a.addButton(withTitle: "Remove").hasDestructiveAction = true
             a.addButton(withTitle: "Cancel")
             guard a.runModal() == .alertFirstButtonReturn else { return }
@@ -864,16 +868,37 @@ struct LayerButton: View {
     @ObservedObject var prefs = Prefs.shared
 
     private var index: Int? {
-        prefs.remaps.firstIndex { $0.to.kind == .layer && $0.to.layer == layer.id && $0.layer == nil && $0.hold == nil }
+        prefs.remaps.firstIndex { $0.to.kind == .layer && $0.to.layer == layer.id && $0.layer == nil && $0.hold == nil
+            && $0.app == nil && $0.controller == nil }
+    }
+
+    /// Use this button for the layer. If it already does something else everywhere, ask
+    /// first: that other remap would win, and it may be someone's only click.
+    private func detected(_ trigger: Trigger) {
+        let mine = index.map { prefs.remaps[$0].id }
+        guard let other = prefs.remaps.first(where: { $0.from == trigger && $0.id != mine
+                                                      && $0.layer == nil && $0.app == nil && $0.controller == nil }) else { assign(trigger); return }
+        // Not straight from the press: a modal alert there would hold up the controller's input.
+        RunLoop.main.perform(inModes: [.common]) {
+            let a = NSAlert()
+            a.messageText = "\(trigger.name) already has a job: \(other.to.name)"
+            a.informativeText = "Use it for the \(layer.name) layer instead? You can give \(other.to.name) another button on the Buttons page."
+            a.addButton(withTitle: "Use for \(layer.name)")
+            a.addButton(withTitle: "Cancel")
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+            prefs.remaps.removeAll { $0.id == other.id }
+            assign(trigger)
+        }
+    }
+    private func assign(_ trigger: Trigger) {
+        if let i = index { prefs.remaps[i].from = trigger }
+        else { prefs.remaps.append(Remap(from: trigger, to: Output(kind: .layer, layer: layer.id, momentary: true))) }
     }
 
     var body: some View {
         HStack(spacing: 8) {
             Text("Own button").foregroundStyle(.secondary).fixedSize()
-            DetectButton(id: layer.id, current: index.flatMap { prefs.remaps[$0].from }, what: "the \(layer.name) layer", labelWidth: 96) { trigger in
-                if let i = index { prefs.remaps[i].from = trigger }
-                else { prefs.remaps.append(Remap(from: trigger, to: Output(kind: .layer, layer: layer.id, momentary: true))) }
-            }
+            DetectButton(id: layer.id, current: index.flatMap { prefs.remaps[$0].from }, what: "the \(layer.name) layer", labelWidth: 96) { detected($0) }
             // Always laid out the same, so nothing jumps when a button is set.
             Picker("How \(layer.name)'s own button works", selection: Binding(
                 get: { index.map { prefs.remaps[$0].to.momentary } ?? true },
@@ -938,7 +963,7 @@ struct ButtonsPane: View {
                 LivePress()
                 HStack(spacing: 12) {
                     Text(live.testing
-                         ? "Testing: Proteus buttons only show what they'd do\(appScope.map { " in " + Apps.name($0) } ?? ""). Nothing clicks, types or switches layers. To stop, hold any button for 2 seconds, or wait a minute."
+                         ? "Testing: buttons only show what they'd do\(appScope.map { " in " + Apps.name($0) } ?? ""). Nothing clicks, types or switches layers. To stop, hold any button for 2 seconds, or wait a minute."
                          : "Test safely: buttons show what they'd do here, without doing it.")
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1120,7 +1145,8 @@ struct ButtonsPane: View {
     /// The Proteus, gamepads connected now, and any controller that has remaps of its own.
     private var controllerKeys: [String] {
         var seen = Set<String>()
-        return ([Prefs.proteusKey] + live.gamepads.map { Prefs.padKey($0.name) } + prefs.remaps.compactMap(\.controller))
+        return ([Prefs.proteusKey] + live.gamepads.map { Prefs.padKey($0.name) } + prefs.remaps.compactMap(\.controller)
+                + [controllerScope].compactMap { $0 })   // the one shown, even if it just disconnected
             .filter { seen.insert($0).inserted }
     }
 
@@ -1330,16 +1356,16 @@ struct RemapRow: View {
             }
             .buttonStyle(.plain)
             .frame(width: 112, alignment: .leading)
-            .help(live.learning == remap.id ? "Press a button on the Proteus, or click to cancel"
-                  : "Click, then press a button on the Proteus to change which one this is")
-            .accessibilityLabel("Proteus button: \(remap.from?.name ?? "not set")")
+            .help(live.learning == remap.id ? "Press a button on the controller, or click to cancel"
+                  : "Click, then press a button on the controller to change which one this is")
+            .accessibilityLabel("Button: \(remap.from?.name ?? "not set")")
 
             Image(systemName: "arrow.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(lit ? Color.accentColor : .secondary)
 
             if remap.hold != nil { Text("Tap").font(.callout).foregroundStyle(.secondary) }
-            OutputMenu(output: $remap.to, recording: recording == \.to, record: { startRecording(\.to) })
+            OutputMenu(output: $remap.to, recording: recording == \.to, record: { startRecording(\.to) }, picked: stopRecording)
 
             // A tap can't last, so with a hold action these always switch.
             if remap.to.kind == .layer || remap.to.kind == .slow, remap.hold == nil { momentaryPicker($remap.to) }
@@ -1359,6 +1385,11 @@ struct RemapRow: View {
                     .foregroundStyle(.orange)
                     .help("This is the mode button, so it switches layers instead of doing this.")
                     .accessibilityLabel("Warning: this is the mode button, so it switches layers instead")
+            } else if prefs.shadowed(remap) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .help("Another remap above already uses this button here, so this one does nothing.")
+                    .accessibilityLabel("Warning: another remap already uses this button here, so this one does nothing")
             }
             Button(role: .destructive, action: delete) {
                 Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
@@ -1374,9 +1405,9 @@ struct RemapRow: View {
         if let hold = Binding($remap.hold) {
             HStack(spacing: 10) {
                 Text("Hold").font(.callout).foregroundStyle(.secondary)
-                OutputMenu(output: hold, recording: recording == \.held, record: { startRecording(\.held) })
+                OutputMenu(output: hold, recording: recording == \.held, record: { startRecording(\.held) }, picked: stopRecording)
                 if hold.wrappedValue.kind == .layer || hold.wrappedValue.kind == .slow { momentaryPicker(hold) }
-                Button { remap.hold = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                Button { stopRecording(); remap.hold = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.borderless)
                     .help("Do the same thing whether it's tapped or held")
                     .accessibilityLabel("Remove the hold action for \(remap.from?.name ?? "unset button")")
@@ -1429,6 +1460,7 @@ struct RemapRow: View {
             option("Do something else when held", Binding(
                 get: { remap.hold != nil },
                 set: { on in
+                    stopRecording()
                     if on { remap.to.repeats = false }   // a tap is too short to repeat
                     remap.hold = on ? Output(kind: .mouse, button: remap.to.kind == .mouse && remap.to.button == 2 ? 1 : 2) : nil
                 }),
@@ -1455,6 +1487,7 @@ struct RemapRow: View {
         Engine.shared.cancelLearning()
         recording = output
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if output == \.held, remap.hold == nil { stopRecording(); return event }   // it's gone
             let f0 = event.modifierFlags.intersection([.command, .option, .control, .shift])
             if event.keyCode == 53, f0.isEmpty { stopRecording(); return nil }   // bare Escape cancels
             guard let usage = Trigger.usageForKeyCode[Int64(event.keyCode)] else { return nil }
@@ -1489,6 +1522,7 @@ struct OutputMenu: View {
     @Binding var output: Output
     var recording: Bool
     var record: () -> Void
+    var picked: () -> Void   // something was chosen: a shortcut being recorded isn't wanted now
     @ObservedObject var prefs = Prefs.shared
 
     var body: some View {
@@ -1557,6 +1591,7 @@ struct OutputMenu: View {
 
     private func item(_ title: String, _ selected: Bool, _ apply: @escaping (inout Output) -> Void) -> some View {
         Button {
+            picked()
             var o = output
             apply(&o)
             output = o.tidied
@@ -1698,7 +1733,7 @@ struct IndicatorPane: View {
             }
             Section {
                 Toggle("Show the button you press", isOn: $prefs.showPresses)
-                Toggle("Xbox colours for A, B, X and Y", isOn: $prefs.pressColors)
+                Toggle("Xbox colors for A, B, X and Y", isOn: $prefs.pressColors)
                     .disabled(!prefs.showPresses && !prefs.training)
                 Toggle("Training mode: also show what each press does", isOn: $prefs.training)
                 if prefs.training, prefs.trainingUntil > 0 {
@@ -1749,11 +1784,16 @@ struct GeneralPane: View {
         Form {
             Section {
                 LoginToggle()
+                OldCopyRow()
             }
             Section {
-                CheckRow(title: "Input Monitoring", ok: live.inputMonitoring && live.hidOpen)
+                if live.inputMonitoringNeeded || (live.inputMonitoring && live.hidOpen) {
+                    CheckRow(title: "Input Monitoring", ok: live.inputMonitoring && live.hidOpen)
+                } else {
+                    LabeledContent("Input Monitoring") { Text("Not needed").foregroundStyle(.secondary) }
+                }
                 CheckRow(title: "Accessibility", ok: live.accessibility && live.tapOn)
-                CheckRow(title: "Proteus connected", ok: live.connected)
+                CheckRow(title: "Controller connected", ok: live.connected || live.padsInUse)
                 HStack {
                     Spacer()
                     Button("Setup & Permissions…", action: openSetup).buttonStyle(.glass)
@@ -2020,7 +2060,7 @@ struct SetupView: View {
                     }
                 }
                 Choice(symbol: "hand.tap", title: "Show the button you press", more: "indicator", openSettings: openSettings,
-                       detail: "A little badge by the pointer, in Xbox colours, each time you press a button.", inline: true) {
+                       detail: "A little badge by the pointer, in Xbox colors, each time you press a button.", inline: true) {
                     Toggle("Show the button you press", isOn: $prefs.showPresses).labelsHidden().toggleStyle(.switch)
                 }
                 Choice(symbol: "arrow.up.and.down", title: "Scroll badge", more: "scrolling", openSettings: openSettings,
@@ -2076,9 +2116,10 @@ struct SetupView: View {
             }
 
             VStack(spacing: 12) {
-                Step(number: 1, done: (live.inputMonitoring && live.hidOpen) || live.controllerModeOnly,
-                     title: live.controllerModeOnly && !(live.inputMonitoring && live.hidOpen)
-                        ? "Input Monitoring: not needed in controller (Xbox) mode" : "Allow Input Monitoring",
+                Step(number: 1, done: (live.inputMonitoring && live.hidOpen) || !live.inputMonitoringNeeded,
+                     title: live.inputMonitoringNeeded || (live.inputMonitoring && live.hidOpen) ? "Allow Input Monitoring"
+                        : live.controllerModeOnly ? "Input Monitoring: not needed in controller (Xbox) mode"
+                        : "Input Monitoring: not needed for this controller",
                      detail: "Lets InputParty read the Proteus's stick and buttons, so it can tell them apart from your keyboard and trackpad. It only listens to the Proteus, and never records or sends anything. With the dongle in controller (Xbox) mode, InputParty reads it directly and this isn't needed.") {
                     if live.inputMonitoring && !live.hidOpen {
                         Text("Allowed. macOS needs the app to restart to finish.").font(.callout)
@@ -2096,7 +2137,7 @@ struct SetupView: View {
                 }
 
                 Step(number: 2, done: live.accessibility && live.tapOn, title: "Allow Accessibility",
-                     detail: "Lets InputParty turn the stick's movement into scrolling, and stop the mode button from typing.") {
+                     detail: "Lets InputParty move the pointer, click, scroll and press keys for you.") {
                     Button("Open Accessibility Settings") {
                         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
                         openPrivacy("Privacy_Accessibility")
@@ -2105,8 +2146,8 @@ struct SetupView: View {
                     NotInListHelp()
                 }
 
-                Step(number: 3, done: live.connected && live.heardInput, title: "Connect the Proteus",
-                     detail: "Plug in the Proteus's wireless dongle. In controller (Xbox) mode it works as it is, with nothing to set up. In HID mode, set the stick to mouse in Byowave's configurator, over the charger cable. Then press the stick in to switch layers.") {
+                Step(number: 3, done: (live.connected && live.heardInput) || live.padsInUse, title: "Connect your controller",
+                     detail: "Proteus: plug in its wireless dongle. In controller (Xbox) mode it works as it is, with nothing to set up. In HID mode, set the stick to mouse in Byowave's configurator, over the charger cable. Any other gamepad: connect it by USB or Bluetooth, then turn on Other gamepads on the next page.") {
                     VStack(alignment: .leading, spacing: 6) {
                         StatusLine(ok: live.connected, text: live.connected
                                    ? (live.gipOpen && !live.hidConnected
@@ -2363,7 +2404,7 @@ struct ControllerPane: View {
 
             Section {
                 HStack {
-                    ColorPicker("Light colour", selection: $light, supportsOpacity: false)
+                    ColorPicker("Light color", selection: $light, supportsOpacity: false)
                     Spacer()
                     Button("Set Light") { setLight(light) }
                         .buttonStyle(.glassProminent)
@@ -2387,7 +2428,7 @@ struct ControllerPane: View {
                 Text("Light")
             } footer: {
                 Text(live.cable == nil
-                     ? "Needs the USB cable: the colour is set over it. (In gamepad mode the dongle can't change the light.)"
+                     ? "Needs the USB cable: the color is set over it. (In gamepad mode the dongle can't change the light.)"
                      : "Changes the light on the controller's blocks right away. The power cube's own ring shows whether it's connected, so it stays blue.")
             }
             .disabled(live.cable?.complete != true)

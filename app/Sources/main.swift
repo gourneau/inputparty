@@ -5,6 +5,7 @@
 // analog scroll wheel at the press of its mode button. See Engine.swift.
 
 import AppKit
+import ScreenCaptureKit
 import Combine
 import SwiftUI
 
@@ -54,7 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         Prefs.shared.$layers
             .sink { [weak self] _ in DispatchQueue.main.async { self?.engine.layersEdited(); self?.updateIcon() } }
             .store(in: &watchers)
-
+        Prefs.shared.$remaps
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.engine.remapsEdited() } }
+            .store(in: &watchers)
 
         WarpSuppression.release()   // in case the app stopped mid-scroll last time
         engine.refresh()
@@ -117,9 +120,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // windows into <folder> as PNGs, then quit. The app draws itself, so this needs no
         // Screen Recording permission (for docs and checking layouts).
         if UserDefaults.standard.bool(forKey: "demo"), let folder = UserDefaults.standard.string(forKey: "snapshot") {
+            // -snapshotGlass YES: as they look on screen, glass and all, with the app in front
+            // for a moment (for docs). Also needs no permission: they're the app's own windows.
+            let glass = UserDefaults.standard.bool(forKey: "snapshotGlass")
+            if glass { NSApp.activate(ignoringOtherApps: true) }
             DispatchQueue.main.asyncAfter(deadline: .now() + UserDefaults.standard.double(forKey: "snapshotDelay") + 2) {
-                Snapshot.windows(to: URL(fileURLWithPath: folder))
-                NSApp.terminate(nil)
+                Task { @MainActor in
+                    if glass { await Snapshot.asSeen(to: URL(fileURLWithPath: folder)) }
+                    else { Snapshot.windows(to: URL(fileURLWithPath: folder)) }
+                    NSApp.terminate(nil)
+                }
             }
         }
         // A controller-mode dongle needs no Input Monitoring. Its session may not be open
@@ -199,6 +209,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             menu.addItem(withTitle: low, action: nil, keyEquivalent: "").image =
                 NSImage(systemSymbolName: "battery.25percent", accessibilityDescription: nil)
         }
+        if live.slowOn {
+            item(menu, "Turn Off Slow Mode", #selector(endSlowMode), key: "").image =
+                NSImage(systemSymbolName: "tortoise", accessibilityDescription: nil)
+        }
         menu.addItem(.separator())
         for (i, layer) in Prefs.shared.layers.enumerated() {
             let it = item(menu, layer.name, #selector(chooseLayer(_:)), key: "")
@@ -226,6 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc private func chooseLayer(_ sender: NSMenuItem) { engine.setLayer(sender.tag) }
+    @objc private func endSlowMode() { engine.endSlowMode() }
     @objc private func openSettings() { showSettings() }
     @objc private func openSetup() { showSetup() }
 
@@ -235,7 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let pane { live.pane = pane }
         if settingsWindow == nil {
             // Resizable; the sidebar is a fixed column (SettingsView), so it never moves.
-            let w = window("InputParty Settings", SettingsView(openSetup: { [weak self] in self?.showSetup() }),
+            let w = window((Pane(rawValue: live.pane) ?? .overview).title, SettingsView(openSetup: { [weak self] in self?.showSetup() }),
                            resizable: true)
             // Tall enough for the whole Overview without scrolling, but never taller than the screen.
             let visible = Screens.underPointer()?.visibleFrame.height ?? 900
@@ -335,6 +350,24 @@ enum Snapshot {
             let name = (w.title.isEmpty ? String(describing: type(of: w)) + "-\(i)" : w.title)
                 .replacingOccurrences(of: " ", with: "-")
             try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))
+        }
+    }
+
+    /// The same windows, captured from the screen by macOS. `currentProcess` covers only
+    /// this app's own windows, so it asks for no Screen Recording permission.
+    @MainActor static func asSeen(to folder: URL) async {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let content = try? await SCShareableContent.currentProcess else { return }
+        for w in NSApp.windows where w.isVisible && w.styleMask.contains(.titled) {
+            guard let own = content.windows.first(where: { Int($0.windowID) == w.windowNumber }) else { continue }
+            let config = SCStreamConfiguration()
+            config.width = Int(w.frame.width * 2); config.height = Int(w.frame.height * 2)
+            config.showsCursor = false; config.ignoreShadowsSingleWindow = true
+            config.backgroundColor = .clear; config.shouldBeOpaque = false
+            guard let image = try? await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(desktopIndependentWindow: own), configuration: config) else { continue }
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                .write(to: folder.appendingPathComponent("window.png"))
         }
     }
 }

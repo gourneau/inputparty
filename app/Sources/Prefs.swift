@@ -200,6 +200,12 @@ final class Prefs: ObservableObject {
     static func padKey(_ name: String) -> String { "pad:" + name }
     /// A controller's name, from its key.
     static func controllerName(_ key: String) -> String { key == proteusKey ? "Proteus" : String(key.dropFirst(4)) }
+    /// Another remap for the same button in the same place comes first, so this one does nothing.
+    func shadowed(_ r: Remap) -> Bool {
+        guard let from = r.from else { return false }
+        return remaps.first { $0.from == from && $0.layer == r.layer && $0.app == r.app && $0.controller == r.controller }?.id != r.id
+    }
+
     func jobs(_ key: String) -> StickJobs { stickJobs[key] ?? StickJobs() }
     func setJobs(_ key: String, _ jobs: StickJobs) { stickJobs[key] = jobs.isEmpty ? nil : jobs }
     @Published var trainingUntil: Double { didSet { guard !loading else { return }; d.set(trainingUntil, forKey: "trainingUntil") } }
@@ -254,13 +260,15 @@ final class Prefs: ObservableObject {
     /// doesn't take the rest with it.
     private static func readRemaps(_ json: Any) -> (good: [Remap], skipped: Int) {
         guard let list = json as? [Any] else { return ([], 1) }
-        var dropped = 0
+        var dropped = 0, ids = Set<UUID>()
         let good = list.compactMap { item -> Remap? in
             guard var o = item as? [String: Any], let to = o["to"], readable(to) else { return nil }
             if o["id"] == nil { o["id"] = UUID().uuidString }
             // What holding it does, the same way: without that part, the tap still works.
             if let hold = o["hold"], !(hold is NSNull), !readable(hold) { o["hold"] = nil; dropped += 1 }
-            return read(Remap.self, o)
+            guard var remap = read(Remap.self, o) else { return nil }
+            if !ids.insert(remap.id).inserted { remap.id = UUID(); ids.insert(remap.id) }   // copied by hand
+            return remap
         }
         return (good, list.count - good.count + dropped)
     }
@@ -268,8 +276,15 @@ final class Prefs: ObservableObject {
     /// action would turn into something else.)
     private static func readable(_ json: Any) -> Bool {
         guard let out = json as? [String: Any] else { return false }
-        if let kind = out["kind"] as? String, Output.Kind(rawValue: kind) == nil { return false }
-        if let action = out["system"] as? String, SystemAction(rawValue: action) == nil { return false }
+        let present = { (name: String) -> Any? in out[name].flatMap { $0 is NSNull ? nil : $0 } }
+        var kind = Output.Kind.mouse
+        if let raw = present("kind") {
+            guard let known = (raw as? String).flatMap(Output.Kind.init(rawValue:)) else { return false }
+            kind = known
+        }
+        if let raw = present("system"), (raw as? String).flatMap(SystemAction.init(rawValue:)) == nil { return false }
+        if kind == .mouse, let raw = present("button"), !(1...32).contains(raw as? Int ?? 0) { return false }
+        if kind == .key, let raw = present("key"), (raw as? UInt32).flatMap({ Trigger.keyCodes[$0] }) == nil { return false }
         return true
     }
     private static func read<T: Decodable>(_ type: T.Type, _ json: Any) -> T? {
@@ -378,14 +393,18 @@ final class Prefs: ObservableObject {
 
     // MARK: Sharing settings
 
-    /// Settings as JSON, to save and share. Leaves out the stick range, which
-    /// belongs to one controller.
+    /// About this Mac's own controllers, so not shared: the stick's range, and whether to use
+    /// other gamepads (someone else's "not yet asked" would turn yours off).
+    private static let notShared: Set<String> = ["stickMax", "gamepadUse"]
+
+    /// Settings as JSON, to save and share.
     func exportData() -> Data? {
         var settings: [String: Any] = [:]
-        for key in Self.factory.keys where key != "stickMax" {
+        for key in Self.factory.keys where !Self.notShared.contains(key) {
             if let value = d.object(forKey: key) { settings[key] = value }
         }
-        var file: [String: Any] = ["app": "InputParty", "format": 1, "settings": settings,
+        // "app" is still the old name: it marks the format, and 1.15 and earlier look for it.
+        var file: [String: Any] = ["app": "Proteus Mac", "exportedBy": "InputParty", "format": 1, "settings": settings,
                                    "gipDefaultsAdded": d.bool(forKey: "gipDefaultsAdded")]
         for (key, value) in [("layers", try? JSONEncoder().encode(layers)), ("remaps", try? JSONEncoder().encode(remaps)),
                              ("offApps", try? JSONEncoder().encode(offApps)),
@@ -395,7 +414,7 @@ final class Prefs: ObservableObject {
         return try? JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys])
     }
 
-    /// Who exported a settings file: this app, by its name now or the one it had up to 1.15.
+    /// What marks a settings file as ours: the name up to 1.15, or the new one.
     private static let exportNames: Set<String> = ["InputParty", "Proteus Mac"]
 
     /// Load settings exported from InputParty. Returns how many things in it couldn't be
@@ -404,7 +423,7 @@ final class Prefs: ObservableObject {
         guard let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               Self.exportNames.contains(file["app"] as? String ?? "") else { return nil }
         var skipped = 0
-        for (key, value) in settings(file) ?? [:] where Self.factory[key] != nil && key != "stickMax" {
+        for (key, value) in settings(file) ?? [:] where Self.factory[key] != nil && !Self.notShared.contains(key) {
             // Only take values of the right kind. (load() keeps numbers in range.)
             let expected = Self.factory[key]!
             if (expected is String && value is String) || (expected is NSNumber && value is NSNumber) {
@@ -413,7 +432,14 @@ final class Prefs: ObservableObject {
         }
         if let json = file["layers"] {
             let list = json as? [Any] ?? []
-            let good = list.compactMap { Self.read(Layer.self, $0) }
+            var ids = Set<UUID>()
+            let good = list.compactMap { item -> Layer? in
+                guard var layer = Self.read(Layer.self, item) else { return nil }
+                if !ids.insert(layer.id).inserted { layer.id = UUID(); ids.insert(layer.id) }
+                // A stick job this version doesn't know becomes the pointer: keep the layer, but say so.
+                if let stick = (item as? [String: Any])?["stick"], (stick as? String).flatMap(StickAction.init(rawValue:)) == nil { skipped += 1 }
+                return layer
+            }
             skipped += max(list.count - good.count, good.isEmpty ? 1 : 0)
             if !good.isEmpty { d.set(try? JSONEncoder().encode(good), forKey: "layers") }
         }
@@ -497,6 +523,7 @@ final class Live: ObservableObject {
     @Published var held: Set<Trigger> = []        // Proteus (and gamepad) buttons down right now
     @Published var lastPress: LastPress?          // the latest press and what it did, for the Buttons page
     @Published var testing = false                // Buttons → Try it: presses only show what they'd do
+    @Published var slowOn = false                 // slow mode, switched on by a press
     @Published var renamed = false                // had it as Proteus Mac: the Overview says it's the same app
     @Published var permissionLost = false         // a permission was turned off while running: Setup says so
     @Published var testingApp: String?            // ...as if this app were in front (the Buttons page's app filter)
@@ -529,6 +556,8 @@ final class Live: ObservableObject {
     /// Only controller-mode dongles here, working: those are read over USB directly, so
     /// Input Monitoring isn't needed (Accessibility still is, to post the clicks and motion).
     var controllerModeOnly: Bool { gipOpen && !hidConnected && !usbProducts.contains(proteusHIDProduct) }
+    /// Input Monitoring is only for a Proteus in HID mode.
+    var inputMonitoringNeeded: Bool { !(controllerModeOnly || padsOnly) }
     /// Another gamepad is connected and InputParty is using it.
     var padsInUse: Bool { !gamepads.isEmpty && Prefs.shared.gamepadUse == .on }
     /// ...and there's no HID-mode dongle, the one thing Input Monitoring is for.

@@ -78,6 +78,17 @@ struct CableInfo: Equatable {
     var modules: [ProteusModule] = []
     var battery: Int?              // percent, from the controller's once-a-second report
     var complete = false           // header and every page received
+
+    /// A real one-handed build, for documentation screenshots.
+    static let demo: CableInfo = {
+        func block(_ id: Int, _ type: Int, on parent: Int? = nil, _ face: Int? = nil) -> ProteusModule {
+            ProteusModule(id: id, type: type, firmware: "1.2.42", rotation: 0, parent: parent, face: face)
+        }
+        return CableInfo(firmware: "1.2.42", led: [38, 90, 110], outputMode: 0,
+                         modules: [block(1, 6), block(2, 8, on: 1, 1), block(0, 0, on: 1, 3),
+                                   block(3, 4, on: 0, 1), block(4, 13, on: 3, 1), block(5, 7, on: 0, 2)],
+                         battery: 66, complete: true)
+    }()
 }
 
 final class ProteusCable {

@@ -2,8 +2,9 @@
 // Copyright 2026 Joshua Gourneau
 //
 // Tests for the engine and settings, run by ../test.sh. Events are recorded, never sent.
-// Two parts that don't depend on each other, so they can run side by side: "basics" and
-// "extras" (tap or hold, key repeat, drag lock, slow mode). With no argument, both.
+// Three parts that don't depend on each other, so they can run side by side: "basics",
+// "extras" (tap or hold, key repeat, drag lock, slow mode) and "shared" (two buttons or
+// controllers doing the same thing, and what's left when one goes). With no argument, all.
 
 import AppKit
 var log: [String] = []
@@ -28,7 +29,9 @@ func press(_ t: Trigger, _ d: Bool, _ s: String = Prefs.proteusKey) { e.button(t
 p.remaps = [Remap(from: T(4), to: Output(kind: .mouse, button: 1)), Remap(from: T(5), to: Output(kind: .key, key: 6, command: true)),
             Remap(from: T(6), to: Output(kind: .layer, layer: S.id, momentary: true)), Remap(from: T(7), to: Output(kind: .layer, layer: V.id, momentary: true))]
 let part = CommandLine.arguments.dropFirst().first
-if part != "extras" {
+let R = Trigger(gip: .rb), Y2 = Trigger(gip: .y)
+func remapOnly(_ r: [Remap]) { p.remaps = r; e.setLayer(0, source: hid) }
+if part == nil || part == "basics" {
 // unplug while holding
 e.devices = 1; press(T(4), true); press(T(5), true); press(T(6), true)
 check("held", log == ["L1","K55","K8"] && e.layer.name == "S", log)
@@ -84,10 +87,8 @@ check("junk refused", p.importData(Data("[]".utf8)) == nil)
 // quit while holding
 log = []; press(T(5), true); press(T(6), true); e.releaseAll(); check("quit lets go", log == ["K55","K8","k8","k55"], log)
 }
-if part != "basics" {
+if part == nil || part == "extras" {
 // tap or hold: a tap on release, the hold after a moment, dropped when the controller goes
-let R = Trigger(gip: .rb), Y2 = Trigger(gip: .y)
-func remapOnly(_ r: [Remap]) { p.remaps = r; e.setLayer(0, source: hid) }
 p.holdTime = 0.15; p.layers = [P, S, V, A]; e.layersEdited()
 remapOnly([Remap(from: R, to: Output(kind: .key, key: 0x28), hold: Output(kind: .mouse, button: 1))])
 log = []; press(R, true); check("nothing yet", log.isEmpty, log); press(R, false); check("tap", log == ["K36","k36"], log)
@@ -131,5 +132,61 @@ f2["app"] = "Something Else"; check("someone else's file refused", p.importData(
 // quit with a drag locked and a press undecided
 remapOnly([Remap(from: R, to: Output(kind: .mouse, button: 1, lock: true)), Remap(from: Y2, to: Output(kind: .key, key: 0x28), hold: Output(kind: .slow, momentary: true))])
 press(R, true); press(R, false); press(Y2, true); log = []; e.releaseAll(); spin(0.25); check("quit lets go of extras", log == ["l"], log)
+}
+if part == nil || part == "shared" {
+func fresh() { log = []; e.lastClick.time = 0 }   // or quick clicks count as double clicks
+p.holdTime = 0.15; p.layers = [P, S, V, A]; e.layersEdited()
+let click = Output(kind: .mouse, button: 1), lock = Output(kind: .mouse, button: 1, lock: true)
+// two buttons holding the same click or key: down once, up once, when the last lets go
+remapOnly([Remap(from: R, to: click), Remap(from: Y2, to: click)])
+fresh(); press(R, true); press(Y2, true); press(R, false); check("first of two lets go: still down", log == ["L1"], log); press(Y2, false); check("last of two lets go", log == ["L1","l"], log)
+remapOnly([Remap(from: R, to: Output(kind: .key, key: 0x28)), Remap(from: Y2, to: Output(kind: .key, key: 0x28))])
+press(R, true); press(Y2, true); fresh(); press(Y2, false); check("a shared key stays down", log.isEmpty, log); press(R, false); check("then comes up", log == ["k36"], log)
+// drag lock while the same click is already held
+remapOnly([Remap(from: R, to: click), Remap(from: Y2, to: lock)])
+fresh(); press(R, true); press(Y2, true); press(Y2, false); check("lock takes over a held click", log == ["L1"] && e.locked.count == 1, log)
+press(R, false); check("letting go keeps the lock", log == ["L1"], log); press(Y2, true); press(Y2, false); check("and it unlocks", log == ["L1","l"] && e.locked.isEmpty, log)
+// a drag lock whose remap is removed, or changed to a plain click
+press(Y2, true); press(Y2, false); fresh(); p.remaps = [Remap(from: R, to: click)]; e.remapsEdited(); check("removing its remap unlocks", log == ["l"] && e.locked.isEmpty, log)
+remapOnly([Remap(from: Y2, to: lock)]); press(Y2, true); press(Y2, false); fresh(); e.remapsEdited(); check("other edits leave the lock", log.isEmpty && e.locked.count == 1, log)
+e.settingsReplaced(); check("new settings let go", log == ["l"] && e.locked.isEmpty, log)
+// slow mode can't be left on with nothing to end it
+let slow = Output(kind: .slow)
+remapOnly([Remap(from: R, to: slow)]); press(R, true); press(R, false); e.remapsEdited(); check("slow stays on", e.pace < 1 && live.slowOn)
+p.remaps = []; e.remapsEdited(); check("removing its button ends slow", e.pace == 1 && !live.slowOn)
+remapOnly([Remap(from: R, to: slow)]); press(R, true); press(R, false); e.endSlowMode(); check("the menu ends slow", e.pace == 1)
+press(R, true); press(R, false); e.willSleep(); check("sleep ends slow", e.pace == 1)
+remapOnly([Remap(from: R, to: Output(kind: .slow, momentary: true), hold: click)]); press(R, true); press(R, false); e.remapsEdited()
+check("a tap switches slow, whatever it says", e.pace < 1); press(R, true); press(R, false); check("and back", e.pace == 1)
+// a second button decides a hold early only if it lasts while held
+remapOnly([Remap(from: R, to: Output(kind: .key, key: 0x28), hold: slow), Remap(from: Y2, to: click)])
+fresh(); press(R, true); press(Y2, true); press(Y2, false); press(R, false); check("a quick chord doesn't switch slow", e.pace == 1 && log == ["L1","l","K36","k36"], log)
+// two gamepads with the same name: one goes, the other keeps what it's holding
+e.padKeys = [1: "pad:X", 2: "pad:X"]; live.gamepads = [GamepadInfo(id: 1, name: "X"), GamepadInfo(id: 2, name: "X")]; e.pads.inUse = true
+remapOnly([Remap(from: R, to: click), Remap(from: Y2, to: slow)])
+var a = GIPState(), b = GIPState(); e.gipInput(1, a, proteus: false); e.gipInput(2, b, proteus: false)
+a.set(.rb, true); b.set(.rb, true); fresh(); e.gipInput(1, a, proteus: false); e.gipInput(2, b, proteus: false); check("same button on both: one click", log == ["L1"], log)
+b.set(.y, true); e.gipInput(2, b, proteus: false); b.set(.y, false); e.gipInput(2, b, proteus: false)
+e.padReleased(1); check("one goes, the other holds on", log == ["L1"] && e.pace < 1, log)
+e.padReleased(2); check("both gone: all let go", log == ["L1","l"] && e.activeOutputs.isEmpty && e.pace == 1, log)
+// HID: whose press it was is settled when it's pressed, even if it changes the layer
+remapOnly([Remap(from: T(4), to: Output(kind: .layer, layer: S.id), layer: P.id)]); e.devices = 1
+press(T(4), true); check("a layer's own button is ours", e.layer.name == "S" && e.presses[Engine.Held(source: hid, trigger: T(4))]?.ours == true); press(T(4), false)
+press(T(4), true); check("and not in the other layer", e.presses[Engine.Held(source: hid, trigger: T(4))]?.ours == false); press(T(4), false); e.setLayer(0); e.devices = 0
+// files: made for 1.15 to read too, nothing about this Mac's controllers, bad parts left out
+p.remaps = [Remap(from: R, to: click)]; p.gamepadUse = .on
+let out = p.exportData()!, o = try! JSONSerialization.jsonObject(with: out) as! [String: Any]
+check("1.15 can read it", o["app"] as? String == "Proteus Mac" && o["exportedBy"] as? String == "InputParty")
+check("gamepad choice isn't shared", (o["settings"] as! [String: Any])["gamepadUse"] == nil)
+var w = o; w["settings"] = ["gamepadUse": "off"]
+let one = (o["remaps"] as! [[String: Any]])[0]
+func with(_ to: [String: Any]) -> [String: Any] { var c = one; c["to"] = to; return c }
+w["remaps"] = [one, one, with(["kind": "mouse", "button": 99]), with(["kind": "key", "key": 60000]), with(["kind": 7])]
+var l = o["layers"] as! [[String: Any]]; l[1]["stick"] = "juggle"; l.append(l[0]); w["layers"] = l
+let skipped = p.importData(try! JSONSerialization.data(withJSONObject: w))
+check("bad buttons and keys left out", skipped == 4 && p.remaps.count == 2, (skipped as Any, p.remaps.count))
+check("no two with one id", Set(p.remaps.map(\.id)).count == 2 && Set(p.layers.map(\.id)).count == p.layers.count && p.layers.count == 5)
+check("gamepad choice stays", p.gamepadUse == .on)
+check("the second of two is shadowed", !p.shadowed(p.remaps[0]) && p.shadowed(p.remaps[1]))
 }
 print(fails == 0 ? "ALL PASS" : "\(fails) FAILED"); exit(fails == 0 ? 0 : 1)

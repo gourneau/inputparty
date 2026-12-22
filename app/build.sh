@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Joshua Gourneau
 #
-# Build InputParty.app (universal: Apple silicon + Intel).
+# Build InputParty.app.
 #
-#   ./build.sh            ad-hoc signed, for trying it on this Mac
-#   ./build.sh --release  Developer ID signed, notarized and zipped for download
+#   ./build.sh            for this Mac's chip, ad-hoc signed, for trying it here
+#   ./build.sh --release  for Apple silicon and Intel, Developer ID signed, notarized and
+#                         zipped for download
 #
 # Release needs a "Developer ID Application" certificate in the keychain and a
 # notarytool keychain profile (NOTARY_PROFILE, default "AuroraGlass").
@@ -17,13 +18,19 @@ BIN="$APP/Contents/MacOS/InputParty"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/AppIcon.iconset
 cp Info.plist "$APP/Contents/"
 
-# App icon, drawn by icon.swift.
-swift icon.swift build/icon-1024.png
+# App icon. icon/icon.svg is the artwork; icon-1024.png is that, rendered in a browser.
 for s in 16 32 128 256 512; do
-  sips -z $s $s build/icon-1024.png --out "build/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s * 2)) $((s * 2)) build/icon-1024.png --out "build/AppIcon.iconset/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $s $s icon/icon-1024.png --out "build/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s * 2)) $((s * 2)) icon/icon-1024.png --out "build/AppIcon.iconset/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
+
+if [ "${1:-}" != "--release" ]; then
+  swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos26.0" Sources/*.swift -o "$BIN"
+  codesign --force --sign - "$APP"
+  echo "built $APP (ad-hoc signed)"
+  exit 0
+fi
 
 # Both chips at once.
 swiftc -O -swift-version 5 -target arm64-apple-macos26.0 Sources/*.swift -o build/InputParty-arm64 & arm=$!
@@ -31,12 +38,6 @@ swiftc -O -swift-version 5 -target x86_64-apple-macos26.0 Sources/*.swift -o bui
 wait $arm
 lipo -create build/InputParty-arm64 build/InputParty-x86_64 -output "$BIN"
 rm build/InputParty-*
-
-if [ "${1:-}" != "--release" ]; then
-  codesign --force --sign - "$APP"
-  echo "built $APP (ad-hoc signed)"
-  exit 0
-fi
 
 IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"

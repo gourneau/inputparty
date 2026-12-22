@@ -1,8 +1,8 @@
 # Legacy: Karabiner-Elements rule
 
-> **Historical reference only. Not maintained.** This is how the project started, before [Proteus Mac](../../README.md). It's kept so you can see how it worked; it won't be updated. Use it *or* Proteus Mac, not both: Karabiner grabs the Proteus exclusively, so the app can't see it.
+> **Historical reference only. Not maintained.** This is how the project started, before [InputParty](../../README.md). It's kept so you can see how it worked; it won't be updated. Use it *or* InputParty, not both: Karabiner grabs the Proteus exclusively, so the app can't see it.
 
-Before Proteus Mac existed, this was a [Karabiner-Elements](https://karabiner-elements.pqrs.org/) rule. It does less (a pointer/scroll toggle and four button remaps, no layers or analog scrolling), but if you already use Karabiner and would rather not run custom software, it works well. ([Aurora Glass](https://auroraglass.app) is optional.)
+Before InputParty existed, this was a [Karabiner-Elements](https://karabiner-elements.pqrs.org/) rule. It does less (a pointer/scroll toggle and four button remaps, no layers or analog scrolling), but if you already use Karabiner and would rather not run custom software, it works well. ([Aurora Glass](https://auroraglass.app) is optional.)
 
 ## Install
 

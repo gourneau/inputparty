@@ -15,6 +15,8 @@ enum Updates {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 
+    /// GitHub answered, but not with a release (too many checks from one network, say).
+    struct Refused: Error {}
     struct Release { let version: String; let page: URL; let zip: URL? }
 
     /// Calls back on the main thread: the newer release, nil if up to date, or an error.
@@ -22,10 +24,12 @@ enum Updates {
         var request = URLRequest(url: api, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("InputParty", forHTTPHeaderField: "User-Agent")
-        URLSession.shared.dataTask(with: request) { data, _, error in
+        URLSession.shared.dataTask(with: request) { data, response, error in
             let result: Result<Release?, Error>
             if let error {
                 result = .failure(error)
+            } else if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                result = .failure(Refused())
             } else if let data,
                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let tag = json["tag_name"] as? String {
@@ -108,12 +112,13 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
                 } else {
                     self.state = newer.map { .available($0) } ?? .upToDate
                 }
-            case .failure:
+            case .failure(let error):
                 switch before {
                 case .available, .downloaded: self.state = before; return
                 default: if !userAsked { self.state = before; return }
                 }
-                self.state = .failed("Couldn't reach GitHub. Check your connection and try again.")
+                self.state = .failed(error is Updates.Refused ? "GitHub couldn't answer just now. Try again later."
+                                     : "Couldn't reach GitHub. Check your connection and try again.")
             }
         }
     }

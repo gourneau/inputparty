@@ -242,6 +242,8 @@ final class Engine {
     }
     /// Settings were reset or imported: pick all of it up at once.
     func settingsReplaced(reset: Bool = false) {
+        letGoOfExtras()
+        remapsEdited()
         layersEdited()
         appChanged()
         if reset { askedAboutGamepads = false }
@@ -255,7 +257,10 @@ final class Engine {
     var previewing = false { didSet { updateTicker() } }
 
     // Buttons: when each Proteus key/button was last pressed and released, by its HID usage.
-    private struct Press { var held = false, down = 0.0, up = 0.0 }
+    private struct Press {
+        var held = false, down = 0.0, up = 0.0
+        var ours = false   // this press did something here, so apps don't get the system's copy
+    }
     /// A button on one controller (by settings key: the Proteus, or a gamepad's name).
     private struct Held: Hashable { var source: String; var trigger: Trigger }
     private var presses: [Held: Press] = [:]
@@ -271,11 +276,11 @@ final class Engine {
     private var repeating: (held: Held, timer: Timer)?
     /// Mouse buttons left down by drag lock, and the controller button that did it.
     private var locked: [Int64: Held] = [:]
-    /// Slow mode: buttons holding it on, and whether a press has switched it on.
+    /// Slow mode: buttons holding it on, and the one whose press switched it on.
     private var slowHolds: Set<Held> = []
-    private var slowOn = false
+    private var slowBy: Held? { didSet { live.set(\.slowOn, slowBy != nil) } }
     /// How much of the usual speed the pointer and scrolling get right now.
-    private var pace: Double { slowOn || !slowHolds.isEmpty ? prefs.slowFactor : 1 }
+    private var pace: Double { slowBy != nil || !slowHolds.isEmpty ? prefs.slowFactor : 1 }
     /// A repeat always ends by itself, so a controller that dies mid-press can't type forever.
     static let repeatLimit = 10.0   // seconds
     /// Buttons the app in front got itself (it was in "Turn off in these apps"): it gets their release too.
@@ -350,7 +355,14 @@ final class Engine {
             live.set(\.inputMonitoring, true); live.set(\.accessibility, true)
             live.set(\.hidOpen, true); live.set(\.tapOn, true)
             live.set(\.connected, true); live.set(\.heardInput, true); live.set(\.controllerActive, true)
-            live.set(\.usbProducts, [proteusHIDProduct])
+            if UserDefaults.standard.bool(forKey: "demoHID") {
+                live.set(\.usbProducts, [proteusHIDProduct])
+            } else {   // as the Proteus ships, and on its USB cable too
+                live.set(\.hidOpen, false); live.set(\.connected, true)
+                live.set(\.usbProducts, [proteusGIPProduct])
+                live.set(\.gipOpen, true); live.set(\.gipLinked, true); live.set(\.gipBattery, 2)
+                live.set(\.cable, .demo)
+            }
             feed.set(\.stick, CGPoint(x: 0.18, y: -0.72)); feed.set(\.speed, 1240); feed.set(\.boost, 1.6)
             live.set(\.gamepads, [GamepadInfo(id: 1 << 62, name: "Pro Controller", battery: 2)])
             if UserDefaults.standard.bool(forKey: "demoSticks") {
@@ -427,7 +439,7 @@ final class Engine {
     /// Let go of buttons whose release will never arrive (unplugged, permission gone, asleep).
     private func releaseHeld(where match: (Held) -> Bool) {
         let now = CACurrentMediaTime()
-        letGoOfExtras(where: match)
+        controllerOff(where: match)
         for (held, press) in presses where press.held && match(held) {
             button(held.trigger, down: false, now: now, source: held.source)
         }
@@ -578,25 +590,40 @@ final class Engine {
     /// A gamepad went away or was turned off: let go of anything only it was holding.
     private func padReleased(_ id: UInt64) {
         guard gipStates[id] != nil else { return }
+        deviceGone(id)
+    }
+
+    /// Let go of what only this device was holding. Another with the same key (a second
+    /// dongle, or a gamepad of the same name) may still hold the same button or a drag lock.
+    private func deviceGone(_ id: UInt64) {
         let source = key(id), before = buttons(of: source)
-        letGoOfExtras { $0.source == source }
         gipStates[id] = nil
+        let last = !gipStates.keys.contains { key($0) == source }
+        let down = GIPState(buttons: buttons(of: source))
+        // Before gipChanged, or a press that was still undecided would be sent as a tap.
+        for (held, u) in undecided where held.source == source && held.trigger.isGIP
+            && (last || GIPButton(rawValue: held.trigger.usage).map(down.pressed) != true) {
+            u.work.cancel(); undecided[held] = nil
+        }
+        if last { controllerOff { $0.source == source && $0.trigger.isGIP } }
         gipChanged(source: source, buttonsBefore: before, now: CACurrentMediaTime())
+    }
+
+    /// A controller is gone or switched off: end what it started, slow mode included.
+    private func controllerOff(where match: (Held) -> Bool) {
+        letGoOfExtras(where: match)
+        if let h = slowBy, match(h) { slowBy = nil }
     }
 
     private func gipStatusChanged(_ id: UInt64, _ status: GIPStatus?) {
         gipStatus[id] = status
         if status == nil || status?.open == false, gipStates[id] != nil {
-            // Let go of anything only it was holding (another dongle may hold the same button).
-            let source = key(id), before = buttons(of: source)
-            letGoOfExtras { $0.source == source && $0.trigger.isGIP }
-            gipStates[id] = nil
-            gipChanged(source: source, buttonsBefore: before, now: CACurrentMediaTime())
+            deviceGone(id)
         }
         let open = gipStatus.values.filter(\.open)
         // The controller switched off: its buttons came up by themselves, but not a drag lock.
         if status?.linked == false, !open.contains(where: { $0.linked == true }) {
-            letGoOfExtras { $0.source == Prefs.proteusKey && $0.trigger.isGIP }
+            controllerOff { $0.source == Prefs.proteusKey && $0.trigger.isGIP }
         }
         gipDongles = open.count
         live.set(\.gipOpen, !open.isEmpty)
@@ -613,10 +640,14 @@ final class Engine {
 
     private var warnedLow: Set<String> = []
     /// Say once that a controller in use is running low (off unless turned on in Indicator).
-    /// It can say so again only after a charge: a level on the edge goes back and forth.
+    /// It can say so again only after a charge: a level on the edge goes back and forth, and
+    /// one that went to sleep comes back just as low.
     private func warnAboutBatteries() {
         let batteries = live.batteries
-        warnedLow = warnedLow.filter { name in batteries.contains { $0.name == name && $0.level < 2 && !$0.charging } }
+        warnedLow = warnedLow.filter { name in
+            let same = batteries.filter { $0.name == name }
+            return same.isEmpty || same.contains { $0.level < 2 && !$0.charging }
+        }
         guard prefs.warnBattery else { return }
         for b in batteries where b.level == 0 && !b.charging && warnedLow.insert(b.name).inserted {
             HUD.shared.say("battery.25percent", "\(b.name) battery is low", for: 4)
@@ -738,7 +769,11 @@ final class Engine {
         var p = presses[me] ?? Press()
         guard p.held != down else { return }
         p.held = down
-        if down { p.down = now } else { p.up = now }
+        if down {
+            p.down = now
+            p.ours = learner != nil || live.testing
+                || (!aside && (prefs.isModeButton(trigger) || remap(trigger, app: live.frontApp, source: source) != nil))
+        } else { p.up = now }
         presses[me] = p
         if down { focus(on: source) }   // this controller's layer is the one in play now
         live.set(\.held, Set(presses.filter(\.value.held).map(\.key.trigger)))
@@ -778,7 +813,7 @@ final class Engine {
         // Another button is down that holds a layer or slow mode, but not for long enough to
         // count yet: pressing this one too says it's meant as a hold.
         for (other, u) in undecided where other.source == source {
-            if let hold = u.remap.hold, hold.kind == .slow || hold.kind == .layer && hold.momentary { decideHold(other) }
+            if let hold = u.remap.hold, hold.momentary, hold.kind == .slow || hold.kind == .layer { decideHold(other) }
         }
 
         let (result, mapped) = describe(trigger, app: live.frontApp, source: source)
@@ -807,12 +842,17 @@ final class Engine {
             let b = Self.mouseButton(out)
             // Any press of a mouse button that drag lock left down lets go of it, and only that.
             if locked[b] != nil { unlock(b, now: now); return }
+            // Another button may be holding it down already: then this one just joins in.
+            let isDown = stillDown(out)
             if out.lock {
                 locked[b] = me
-                post(out, down: true, now: now)
+                if !isDown { post(out, down: true, now: now) }
                 HUD.shared.say("lock.fill", "\(Output.buttonName(out.button)) held")
                 return
             }
+            activeOutputs[me] = out
+            if !isDown { post(out, down: true, now: now) }
+            return
         }
         activeOutputs[me] = out
         switch out.kind {
@@ -820,8 +860,8 @@ final class Engine {
             guard let target = prefs.layers.firstIndex(where: { $0.id == out.layer }) else { return }
             if out.momentary { holdLayer(target, by: me) } else { setLayer(target, source: me.source) }
         case .slow:
-            if out.momentary { slowHolds.insert(me) } else { switchSlow() }
-        case .mouse, .key, .action:
+            if out.momentary { slowHolds.insert(me) } else { switchSlow(by: me) }
+        case .key, .action, .mouse:
             post(out, down: true, now: now)
             if out.kind == .key, out.repeats { startRepeating(out, by: me) }
         }
@@ -844,17 +884,50 @@ final class Engine {
         begin(hold, by: me, now: CACurrentMediaTime())
     }
 
-    private func switchSlow() {
-        slowOn.toggle()
-        HUD.shared.say(slowOn ? "tortoise.fill" : "hare.fill", slowOn ? "Slow mode on" : "Slow mode off")
+    private func switchSlow(by me: Held?) {
+        slowBy = slowBy == nil ? me : nil
+        HUD.shared.say(slowBy != nil ? "tortoise.fill" : "hare.fill", slowBy != nil ? "Slow mode on" : "Slow mode off")
+    }
+    /// From the menu, for when the button that switched it on isn't handy.
+    func endSlowMode() { if slowBy != nil { switchSlow(by: nil) } }
+
+    /// Remaps were edited, imported or reset: end what no button could end any more.
+    func remapsEdited() {
+        // Slow mode, if nothing can switch it now. (A tap always switches, whatever the
+        // remap says about "while held".)
+        let canSwitch = prefs.remaps.contains { r in
+            (r.to.kind == .slow && (!r.to.momentary || r.hold != nil)) || (r.hold?.kind == .slow && r.hold?.momentary == false)
+        }
+        if !canSwitch { endSlowMode() }
+        // A drag lock whose button doesn't do that any more.
+        for (b, held) in locked where !prefs.remaps.contains(where: { r in
+            r.from == held.trigger && (r.controller == nil || r.controller == held.source)
+                && [r.to, r.hold].contains { $0?.kind == .mouse && $0.map(Self.mouseButton) == b }
+        }) { unlock(b, now: CACurrentMediaTime()) }
     }
 
     private static func mouseButton(_ out: Output) -> Int64 { Int64(max(1, min(32, out.button)) - 1) }
 
+    /// Some held button (or a drag lock) is keeping this mouse button or key down. Only the
+    /// last one to let go sends the release, so two buttons can share a click or a key.
+    private func stillDown(_ out: Output) -> Bool {
+        if out.kind == .mouse, locked[Self.mouseButton(out)] != nil { return true }
+        return activeOutputs.values.contains { o in
+            guard o.kind == out.kind else { return false }
+            switch out.kind {
+            case .mouse: return Self.mouseButton(o) == Self.mouseButton(out)
+            case .key: return o.key == out.key && o.command == out.command && o.option == out.option
+                && o.control == out.control && o.shift == out.shift
+            default: return false
+            }
+        }
+    }
+
     /// Let go of a mouse button that drag lock left down.
     private func unlock(_ b: Int64, now: Double) {
         guard locked.removeValue(forKey: b) != nil else { return }
-        post(Output(kind: .mouse, button: Int(b) + 1), down: false, now: now)
+        let out = Output(kind: .mouse, button: Int(b) + 1)
+        if !stillDown(out) { post(out, down: false, now: now) }
     }
 
     /// Repeat a held key at the Mac's own key repeat speed. If key repeat is off in System
@@ -948,7 +1021,7 @@ final class Engine {
         switch out.kind {
         case .layer: if out.momentary { endHold(held) }
         case .slow: slowHolds.remove(held)
-        case .mouse, .key, .action: post(out, down: false, now: now)
+        case .mouse, .key, .action: if !stillDown(out) { post(out, down: false, now: now) }
         }
     }
 
@@ -1398,22 +1471,17 @@ final class Engine {
             // keyboard or mouse: not ours, so it goes straight through without waiting.
             let sender = EventSender.isProteus(event)
             let isUp = [.keyUp, .leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type)
-            // Another mouse's click ends a drag lock: the system has the button up now. (Only
-            // when it's sure to be another mouse: if it was ours, the button is still down.)
-            if isUp, type != .keyUp, sender == false {
-                let b = event.getIntegerValueField(.mouseEventButtonNumber)
-                if locked.removeValue(forKey: b) != nil { heldOutputButtons.removeAll { $0 == b } }
-            }
             // An app got this press itself, so it gets the release, even if another app is in
             // front by now (a click on another window does that).
-            if sender == true, isUp, let trigger, passedDown.remove(trigger) != nil { return pass }
+            if sender == true, isUp, let trigger, passedDown.remove(trigger) != nil { gotThrough(event); return pass }
             if sender == true, let trigger, claims(trigger, sure: true) { return nil }
-            if sender == false, heldEvents.isEmpty { return pass }
+            if sender == false, heldEvents.isEmpty { gotThrough(event); return pass }
             let claimed = trigger.map { claims($0) } ?? false
             // Keep order: while a key is held back, hold back the keys after it too.
             let mustQueue = !heldEvents.isEmpty && (type == .keyDown || type == .keyUp)
             guard claimed || mustQueue else {
                 if sender == true, !isUp, let trigger { passedDown.insert(trigger) }
+                gotThrough(event)
                 return pass
             }
             if claimed, let trigger, isProteus(trigger, type, now) { return nil }
@@ -1466,19 +1534,30 @@ final class Engine {
         }
     }
 
+    /// An event that wasn't ours is on its way to the apps. If it lets go of a mouse button
+    /// that drag lock was holding down (a click with another mouse, say), the drag has ended.
+    private func gotThrough(_ event: CGEvent) {
+        guard [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(event.type) else { return }
+        let b = event.getIntegerValueField(.mouseEventButtonNumber)
+        if locked.removeValue(forKey: b) != nil { heldOutputButtons.removeAll { $0 == b } }
+    }
+
     /// Buttons this app handles when they come from the Proteus.
     /// `sure`: the event says it came from the Proteus, so no need to have heard from it lately.
     private func claims(_ t: Trigger, sure: Bool = false) -> Bool {
         guard devices > 0, manager != nil else { return false }
         if live.learning != nil || live.testing { return true }
         if aside { return false }   // the app in front gets the Proteus's own keys and clicks
-        let app = live.frontApp
-        if t == prefs.trigger || prefs.remaps.contains(where: {
-            $0.from == t && ($0.app == nil || $0.app == app) && ($0.controller == nil || $0.controller == Prefs.proteusKey)
-        }) { return true }
+        // Usually its report came first and this press has been dealt with: go by that, even if
+        // it changed the layer. If the system's copy got here first, by what it would do now.
+        let now = CACurrentMediaTime()
+        if let p = presses[Held(source: Prefs.proteusKey, trigger: t)],
+           p.held || now - p.down < matchWindow || now - p.up < matchWindow {
+            if p.ours { return true }
+        } else if t == prefs.trigger || remap(t, app: live.frontApp, source: Prefs.proteusKey) != nil { return true }
         // "Block unmapped keys": every key the Proteus sends is ours, so nothing beeps.
         // Only while the Proteus is in use, so typing on the keyboard otherwise isn't delayed.
-        return prefs.blockUnmapped && t.page == 0x07 && (sure || CACurrentMediaTime() - lastActivity < 2)
+        return prefs.blockUnmapped && t.page == 0x07 && (sure || now - lastActivity < 2)
     }
 
     private func isProteus(_ t: Trigger, _ type: CGEventType, _ now: Double) -> Bool {
@@ -1494,6 +1573,7 @@ final class Engine {
                 ? Trigger.usageForKeyCode[e.getIntegerValueField(.keyboardEventKeycode)].map { Trigger(page: 0x07, usage: $0) }
                 : Trigger(page: 0x09, usage: UInt32(e.getIntegerValueField(.mouseEventButtonNumber) + 1))
             if let t, claims(t), isProteus(t, e.type, now) { continue }
+            gotThrough(e)
             e.setIntegerValueField(.eventSourceUserData, value: proteusEventMarker)
             e.post(tap: .cghidEventTap)
         }
