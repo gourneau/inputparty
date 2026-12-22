@@ -1,112 +1,136 @@
-# Byowave Proteus on macOS
+# InputParty
 
-Use a Byowave Proteus controller (modular, snap-together blocks) as a one-handed mouse and keyboard on a Mac — straight out of the box in **controller (Xbox) mode**, or in **HID mode**. For the architecture, see [HOW-IT-WORKS.md](HOW-IT-WORKS.md). For the story behind the project, see [POST.md](POST.md). Building your own tools for the Proteus? [PROTOCOL.md](PROTOCOL.md) documents its USB devices, gamepad mode, and the configurator's protocol.
+<img src="docs/icon.png" width="112" alt="InputParty icon" align="right">
 
-I use the [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
+**Use a game controller as your Mac's mouse, scroller and keyboard.** InputParty is a free, open-source menu bar app. I started it for the [Byowave Proteus](https://byowave.com/), a controller made of blocks that snap together into the shape that fits your hand. macOS has no driver for the Proteus in its standard mode. InputParty talks to it directly, so it works straight out of the box. It also works with Xbox, PlayStation, Switch Pro and other gamepads that macOS supports.
 
-**[Proteus Mac](#quick-start-proteus-mac)** is a free, open-source macOS menu bar app (macOS 26 Tahoe or later, Apple silicon and Intel, signed and notarized). No driver or system extension required.
+**[Download InputParty](https://github.com/gourneau/inputparty/releases/latest/download/InputParty.zip)** · [Website](https://gourneau.github.io/inputparty/) · [Release notes](https://github.com/gourneau/inputparty/releases) · [The story behind it](POST.md)
 
-I built Proteus Mac with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent.
+macOS 26 (Tahoe) or later, Apple silicon and Intel. Signed and notarized. No driver, no system extension, no account.
 
-## Quick start: Proteus Mac
+> **Was this called Proteus Mac?** Yes, up to version 1.15. It's the same app. If you have the old version, update it from **Settings → General** as usual, and your settings and permissions come along.
 
-<img src="docs/proteus-scroll-icon.png" width="96" alt="Proteus Mac icon" align="right">
+## Get started
 
-1. **Plug in the dongle.** In **controller (Xbox) mode** (how the Proteus ships), there's nothing to set up: Proteus Mac reads the dongle directly (see [Controller (Xbox) mode](#controller-xbox-mode)). For **HID mode**, connect the controller with its **charger cable**, open the [Proteus web app](https://proteusapp.byowave.com/proteus), switch to **HID**, set the stick to **mouse**, then unplug the cable and plug in the USB dongle.
-2. **Install the app.** Download **ProteusMac.zip** from [GitHub Releases](https://github.com/gourneau/proteus-mac/releases/latest), unzip it, and move **Proteus Mac** to Applications.
-3. **Complete setup.** Open **Proteus Mac** and follow the Setup window:
-   - Grant **Accessibility** (and **Input Monitoring** if using **HID mode**; controller mode doesn't need Input Monitoring). If Proteus Mac isn't already listed in either Privacy list, add it with **+** or click **Show Proteus Mac in Finder** and drag it in.
-   - Connect the Proteus: plug in the dongle, then turn the controller on with the small power button (the triangle) on its power cube. Its ring turns blue once it's connected to the dongle.
-4. **Start scrolling.** Out of the box, pressing the stick in is the mode button (**L3** in controller mode, **E** in HID mode). Press it to switch between **Pointer** and **Scroll** layers, then push the stick. To pick any other Proteus button, open **Settings → Layers** and click **Detect**.
+1. **Install it.** [Download InputParty](https://github.com/gourneau/inputparty/releases/latest/download/InputParty.zip), unzip it, move **InputParty** to Applications and open it.
+2. **Connect your controller.**
+   - **Proteus:** plug in its wireless dongle, then press the small power button (the triangle) on the power cube. The ring turns blue when it's connected.
+   - **Any other controller:** connect it by USB or Bluetooth, then turn on **Other gamepads** on page 2 of Setup (or close Setup and InputParty will ask when it sees the controller).
+3. **Allow Accessibility.** The Setup window takes you to the right place. This permission is what lets the app move the pointer, click and scroll. Skip **Input Monitoring** (step 1 in Setup) unless your Proteus is in HID mode.
+4. **Push the stick.** It moves the pointer. Press the stick in to switch to scrolling, and press it again to switch back. Click the thumbstick icon in the menu bar any time to open **Settings…**.
 
-```mermaid
-flowchart LR
-    P["Proteus controller"] -->|"radio"| DG["USB dongle — Controller mode<br/>(366c:0005, IOUSBHost)"]
-    P -->|"radio"| DH["USB dongle — HID mode<br/>(366c:0006, HID reports)"]
-    DG --> PS["Proteus Mac"]
-    DH --> PS
-    P -.->|"USB cable (366c:0002)<br/>build, LED, battery %"| PS
-    GP["Other gamepads<br/>(optional, GameController)"] -.-> PS
-    PS -->|"Pointer layer"| PT["Moves pointer"]
-    PS -->|"Scroll layer"| SC["Analog scrolling"]
-    PS -->|"Volume layer"| VL["System volume"]
-    PS -->|"App switcher"| AS["Apps & windows (⌘Tab)"]
-    PS -->|"Spaces layer"| SP["Spaces, Mission Control,<br/>App Exposé"]
-    PS -.->|"layer change"| IND["Menu bar, pop-up,<br/>or Aurora Glass"]
-```
+In gamepad mode (and on other controllers), **A** clicks, **B** right-clicks, the **D-pad** is the arrow keys and **Menu** is Return. On a PlayStation controller, Cross is A and Circle is B. You can change all of it.
 
-## What Proteus Mac does
+![InputParty's Overview page, with a live view of the stick](docs/settings-overview.png)
 
-![Proteus Mac Overview settings](docs/settings-overview.png)
+## What it does
 
-- **Overview & connection status.** The **Overview** page shows a live stick preview, your active mode and battery status, a hint for your switch button, and a connection card: dongle status (controller mode, HID mode, or not plugged in), whether the controller is responding or quiet, USB cable status, other connected gamepads (with a **Use It** button), and permissions.
-- **Controller page.** **Settings → Controller** shows connection mode, battery level (a rough level wirelessly in controller mode, or a percentage over the USB cable), and a **Use other gamepads** toggle. While plugged in over the USB cable, it also reads your physical build block by block (updating live as you snap blocks on or off) and lets you change the blocks' light color with presets or a color picker.
+### Layers: one stick, many jobs
 
-![Controller settings in Proteus Mac](docs/settings-controller.png)
+Each layer gives the stick a job: move the **pointer**, **scroll**, change the **volume**, switch **apps and windows**, or move between **Spaces**. The mode button (pressing the stick in, unless you pick another) steps through them. You can also give a layer its own button, to hold or to press.
 
-- **Layers.** The mode button (**L3** in controller mode, **E** in HID mode; click **Detect** to pick any button) steps through layers in its cycle or holds the next one. Each layer sets what the stick does: **pointer**, **scroll**, **volume**, **app switcher** (flick left/right for ⌘Tab, up/down for ⌘\` windows), or **Spaces** (left/right for Spaces, up for Mission Control, down for App Exposé). Layers can be left out of the cycle and given their own button (**While held** or **Switch**), with per-layer remaps and sounds.
-- **Smooth, analog scrolling.** Scrolling runs in step with your display's refresh, with ideas borrowed (and credited) from [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix). Pick a scroll style: **Smooth wheel** (default), **Trackpad** (gesture phases and bounce at page edges), or **Classic wheel** (notched lines). Smoothing defaults to 60 ms, with optional glide (momentum) and glide length. Pushing further scrolls faster through a configurable dead zone, response curve, and hold-to-accelerate boost (**Settings → Acceleration**). In controller mode, **Settings → Scrolling** also tunes pointer speed and stick dead zone.
-- **Pointer lock (HID mode, on by default).** In stick layers (scroll, volume, app switcher, Spaces), the pointer stays put while you push the stick. When the Proteus's mouse is its own HID device, the app opens it exclusively (seizes it) so macOS gets no movement from it; otherwise it warps the pointer back on every movement with a 70 ms local-events suppression interval (Mac Mouse Fix's technique). Every movement is matched to the device that made it (via the HID sender ID, which Mac Mouse Fix and Karabiner-Elements also read), so the Proteus can't nudge the pointer by even a pixel while other mice and trackpads move it right away, even mid-scroll. If macOS can't identify the device, timing decides instead (40 ms by default, adjustable). While locked, remapped clicks land right where the pointer is held. A small Liquid Glass **scroll badge** next to the pointer is on by default: it pops in, hides as soon as another mouse moves the pointer, waits for Proteus input (on by default), and returns once the pointer is still for 1 s (all adjustable). Optionally, hide the pointer while scrolling. *(In controller mode, macOS never sees the stick directly, so pointer lock isn't needed.)*
-- **Button remaps & unmapped keys.** Remap any Proteus button to a mouse button (1–32; held clicks drag and quick presses double-click; buttons 6–32 and F13–F20 make clean shortcut triggers), a key or shortcut (click **Record** to capture shortcuts like ⌃⌘D), a system **Action** (Mission Control, App Exposé, Show Desktop, next/previous Space, last app, next window — using macOS's default shortcuts), or **Go to layer** (switch or hold), globally or per layer. **Block unmapped keys** is on by default so unused HID-mode keys can't type stray letters or trigger system beeps. Your regular keyboard and mouse keep working normally.
-- **Layer indicators.** By default, only the menu bar icon updates to show the active stick action (and the menu lets you switch layers directly). Optionally flash layer changes with [Aurora Glass](https://auroraglass.app) or a Liquid Glass pop-up. Sounds are off by default, with one per layer.
-- **Stats (on by default).** Converts distance scrolled to real size using your display's physical size, shown in fun units (from bananas to marathons, like "about one Eiffel Tower"), metric, or US units (Automatic follows your Mac's region). Also tracks time spent scrolling with comparisons (from sneezes to movies), plus layer switches, button presses, app switches, and Space changes — for today and all time, with a reset button. Stored only on your Mac and never sent anywhere.
+If you use several controllers, each keeps its own layer. If a controller has two sticks, each stick can have a fixed job, so one can move the pointer while the other scrolls.
 
-![Stats in Proteus Mac](docs/settings-stats.png)
+![The Layers page](docs/settings-layers.png)
 
-- **General settings & updates.** **Settings → General** includes open at login, setup status, stick range, **Export/Import** settings (shareable JSON; stick range is left out), **Reset to Factory Settings**, **About**, and built-in **Updates** (checks GitHub Releases daily or on demand, downloads with a progress bar, verifies the new app is signed by the same developer and app ID, then installs and relaunches).
-- **Windows & multiple displays.** The app shows up in ⌘Tab and the Dock while a window is open. It works across multiple displays: scrolling goes to the window under the pointer, pop-ups appear on the active display, and windows move back onto a screen if a display is unplugged.
+### Buttons: map anything to anything
 
-![Proteus Mac Layers settings](docs/settings-layers.png)
+A button can be a mouse click (mouse buttons 1 to 32), a key or a shortcut, a system action such as Mission Control, or a way into a layer. Click **Add Remap**, press the button, and choose what it does. A remap can apply everywhere, or only to one layer, one app or one controller.
 
-![Proteus Mac Button remaps settings](docs/settings-buttons.png)
+Some options help when holding, dragging or precise pointing is hard. They're all off until you choose them:
 
-### Controller (Xbox) mode
+- **Tap or hold.** A quick tap does one thing, and holding does another.
+- **Drag lock.** Press once to pick something up, and again to drop it.
+- **Slow mode.** Slows the pointer and scrolling for small targets, while you hold a button or until you press it again. (In HID mode, it slows scrolling only.)
+- **Key repeat.** Hold a button to repeat its key, like on a keyboard.
 
-With the dongle in controller (Xbox) mode (`366c:0005`), Proteus Mac talks to it directly over USB with Apple's `IOUSBHost` framework: no driver, no system extension, no Input Monitoring permission, and nothing to change in Byowave's configurator. It sends only the standard Xbox start-up packets (power on, LED, authentication done, acknowledgements). The stick moves the pointer in pointer layers (speed and dead zone under **Settings → Scrolling**) and scrolls, changes volume, or switches apps and Spaces in the other layers. The left stick click (**L3**) switches layers, and the buttons start out as **A** = left click, **B** = right click, **D-pad** = arrow keys, and **Menu** = Return, all editable in **Settings → Buttons**. While Proteus Mac runs it has the dongle to itself; when it quits, the dongle goes back the way it was. HID mode keeps working as before, and both can be plugged in at once. See [HOW-IT-WORKS.md](HOW-IT-WORKS.md#controller-xbox-mode).
+![The Buttons page](docs/settings-buttons.png)
 
-### Other gamepads
+### Scrolling that follows your thumb
 
-The Proteus is what Proteus Mac is built for, and nothing about it changes. As an optional extra, other gamepads that macOS supports itself (Xbox, PlayStation DualShock 4 and DualSense, Switch Pro, and others, over USB or Bluetooth) can work the same way as the Proteus in controller mode: same layers and remaps, the left stick click switches layers, A clicks and B right-clicks (on a PlayStation controller, Cross is A and Circle is B). The first time one connects, Proteus Mac asks whether to use it. The Overview lists what's connected, and **Settings → Controller → Use other gamepads** turns it on or off. Games still get the controller's input too, so turn it off if it gets in the way while you play.
+A small push creeps and a full push flies. Keep the stick at the edge and it speeds up. Scrolling runs in step with your display, in one of three styles: smooth wheel, trackpad or classic wheel. Speed, response curve, smoothing and glide are all adjustable. The pointer stays put while you scroll, and your mouse and trackpad keep working as usual.
 
-### Build from source
+### Help while you learn
 
-The Swift source lives in [`app/Sources`](app/Sources/).
+- **Training mode** shows each button you press, and what it did, next to the pointer. Setup can turn it on for your first week.
+- **Try it** lets you press buttons safely: it shows what each one would do, without doing it.
+- **Turn off in these apps** makes InputParty stand aside, for games for example.
+
+### Made for the Proteus
+
+- Works in **gamepad (Xbox) mode**, the way the Proteus ships, and in **HID mode**.
+- Shows the battery, whether the controller is awake, and what its lights mean.
+- With the USB cable connected, shows your build block by block, and sets the color of its lights.
+
+![The Controller page, showing a Proteus build](docs/settings-controller.png)
+
+### Stats, just for fun
+
+See how far you've scrolled, in meters or feet alongside bananas, Eiffel Towers and marathons. Stats stay on your Mac.
+
+![The Stats page](docs/settings-stats.png)
+
+### Adaptive controllers
+
+macOS also supports the [Xbox Adaptive Controller](https://support.apple.com/en-us/111101) and the [PlayStation Access controller](https://support.apple.com/en-us/111100), so InputParty should see them like any other gamepad. I don't have either one to test. If you try one, please [tell me how it goes](https://github.com/gourneau/inputparty/issues).
+
+## Privacy
+
+InputParty has no account, no analytics and no ads. Settings and stats stay on your Mac. It contacts one place: GitHub, to look for a new version once a day. You can turn that off in **Settings → General**.
+
+## If something doesn't work
+
+| What you see | What to try |
+|---|---|
+| "Proteus asleep" | Press the power button (the triangle) on the power cube. |
+| "Needs setup" | Choose **Setup & permissions…** in the menu. It shows which permission is missing. |
+| The Proteus works over the dongle but not over the cable | That's normal. The cable charges it and shows your build, but the stick and buttons only work through the dongle. |
+| Another controller does nothing | Turn on **Settings → Controller → Use other gamepads**. |
+| Karabiner-Elements is running | In Karabiner's **Devices**, turn off **Modify events** for the Proteus. Otherwise Karabiner hides it from InputParty. |
+| Byowave's configurator can't find the Proteus | Connect it with the USB cable. Browsers can't reach the dongle in HID mode. |
+
+Still stuck? [Open an issue](https://github.com/gourneau/inputparty/issues).
+
+## For developers
 
 ```bash
-app/build.sh            # ad-hoc local build
-app/build.sh --release  # Developer ID sign and notarize
+app/build.sh            # build it for this Mac
+app/test.sh             # test the engine and settings (nothing clicks or types)
+app/build.sh --release  # sign with a Developer ID and notarize
 ```
 
-## Files
+The app is plain Swift with no dependencies. The source is in [`app/Sources`](app/Sources/).
 
-| Path | What it is |
-|---|---|
-| `app/` | Proteus Mac menu bar app (Swift). Sources live in `app/Sources/`; build with `app/build.sh` (or `app/build.sh --release` to sign and notarize). |
-| `POST.md` | The story behind turning a Byowave Proteus into a one-handed mouse and building Proteus Mac. |
-| `HOW-IT-WORKS.md` | Technical walkthrough of controller (Xbox) mode, HID mode, the USB cable channel, other gamepads, scrolling, and pointer lock. |
-| `PROTOCOL.md` | Unofficial USB and protocol notes for the Proteus (GIP gamepad mode and the `0xFF` vendor channel). |
-| `legacy/karabiner/` | Historical Karabiner-Elements rule from before Proteus Mac existed (unmaintained). |
+- [HOW-IT-WORKS.md](HOW-IT-WORKS.md) explains how the app reads each kind of controller, and how scrolling and the pointer lock work.
+- [PROTOCOL.md](PROTOCOL.md) documents how the Proteus talks over USB, for anyone building their own tools.
+- [`legacy/karabiner`](legacy/karabiner/) is where this started: a Karabiner-Elements rule. It's no longer maintained.
 
-## Notes
+The app ID is still `com.gourneau.ProteusMac`, so that updates from the old name keep their permissions and settings.
 
-- **Configure through the charger cable (`366c:0002`).** When the dongle is in HID mode (`366c:0006`), Chrome shows "No compatible devices found" because WebHID hides keyboard and mouse devices. The charger cable doesn't carry game input; normal use goes through the dongle, which follows the controller's mode (replug the dongle after switching modes).
-- **GIP (Xbox) mode (`366c:0005`) has no macOS driver.** Apple's `XboxGamepad.dext` only matches Microsoft controllers. Proteus Mac reads it directly (above). Other ways to use GIP mode outside Proteus Mac:
-  - Build SDL3 3.4.12 or later with `libusb` — it lists `0x366c /* ByoWave */` and reads the controller directly (Homebrew's `sdl3` isn't built this way; see [patodois/gip-pad](https://github.com/patodois/gip-pad)).
-  - Read it directly in your own app with `IOUSBHost`.
-  - Use a DriverKit driver such as [leetrout/macgip](https://github.com/leetrout/macgip) (requires an Apple Developer account and adding `366c:0005`).
-  - Put [HID Remapper](https://www.remapper.org/) hardware in front of it.
-- **Research ideas for later:** controlling other Macs from one Proteus ([issue #2](https://github.com/gourneau/proteus-mac/issues/2)).
+<details>
+<summary>Other ways to use the Proteus's gamepad mode on a Mac</summary>
+
+Apple's Xbox driver only matches Microsoft's controllers. Besides InputParty, you can:
+
+- Build [SDL3](https://github.com/libsdl-org/SDL) 3.4.12 or later with `libusb`. It knows the Proteus and reads it directly. (Homebrew's `sdl3` isn't built this way; see [patodois/gip-pad](https://github.com/patodois/gip-pad).)
+- Read it from your own app with `IOUSBHost`. [PROTOCOL.md](PROTOCOL.md) has the details.
+- Use a DriverKit driver such as [leetrout/macgip](https://github.com/leetrout/macgip). It needs an Apple Developer account, and the Proteus's ID (`366c:0005`) added.
+- Put a [HID Remapper](https://www.remapper.org/) in between.
+
+An idea for later: [controlling several Macs from one Proteus](https://github.com/gourneau/inputparty/issues/2).
+
+</details>
 
 ## Credits
 
-Thanks to [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix) by Noah Nuebling: the pointer freeze (warping with a short event-suppression pause) and the smooth-scrolling ideas (display-synced events, trackpad gesture phases, momentum) come from studying it. Proteus Mac's code is written from scratch; no Mac Mouse Fix code is included.
+Thanks to [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix) by Noah Nuebling. The way InputParty keeps the pointer still, and the ideas behind its smooth scrolling, come from studying it. The code is written from scratch; none of Mac Mouse Fix's code is included.
 
-Controller (Xbox) mode follows the GIP protocol as implemented in Linux's [`xpad.c`](https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c) and [SDL](https://github.com/libsdl-org/SDL)'s `SDL_hidapi_xboxone.c`, with [patodois/gip-pad](https://github.com/patodois/gip-pad) and [medusalix/xone](https://github.com/medusalix/xone) as further references. Proteus Mac's implementation is its own; none of their code is included.
+Gamepad mode follows the protocol as implemented in Linux's [`xpad.c`](https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c) and [SDL](https://github.com/libsdl-org/SDL), with [patodois/gip-pad](https://github.com/patodois/gip-pad) and [medusalix/xone](https://github.com/medusalix/xone) as further references. None of their code is included.
+
+I built InputParty with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding agent. I use a [Proteus Builder](https://link.amazon/B0fV9rfmP) (affiliate link).
+
+InputParty is an independent project. It isn't affiliated with or endorsed by Byowave, Microsoft, Sony or Nintendo.
 
 ## License
 
-[Apache License 2.0](LICENSE). You can use, modify, and share this code in free or paid projects. The one requirement is to keep the credit: if you distribute the app or something built from this code, include the [NOTICE](NOTICE) file, which credits Joshua Gourneau and links back to this repository.
-
----
-
-<sub>Where it started: before Proteus Mac, this was a [Karabiner-Elements rule](legacy/karabiner/), kept for anyone who'd rather not run a custom app. It isn't maintained. If you use it, don't run both: Karabiner takes over the Proteus, so Proteus Mac can't see it.</sub>
+[Apache License 2.0](LICENSE). You can use, change and share this code, in free or paid projects. If you share the app or something built from it, include the [NOTICE](NOTICE) file, which credits Joshua Gourneau and links back here.

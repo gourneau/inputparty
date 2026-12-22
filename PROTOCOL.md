@@ -1,6 +1,6 @@
 # Talking to the Byowave Proteus: USB and protocol notes
 
-What we learned while making [Proteus Mac](README.md) work with the Byowave Proteus. It's written for anyone building their own tools, drivers or integrations.
+What we learned while making [InputParty](README.md) work with the Byowave Proteus. It's written for anyone building their own tools, drivers or integrations.
 
 **How we found this out:**
 - **Watching the USB traffic** of a Proteus Builder on macOS 27.
@@ -23,7 +23,7 @@ None of this comes from Byowave. It's unofficial and may change with any firmwar
 - V2 dongle, firmware 1.3.13
 - Mac on macOS 27
 
-> **Be careful.** Some of the commands below change saved settings, switch the controller's mode, or flash firmware. Proteus Mac only *sends* the read-only requests (`02 01`, `02 02`), the live light color command (`03 01`, only when the user picks a color), and the standard Xbox start-up messages. Anything marked persistent or dangerous here is documented so others can understand it, not as a suggestion to send it.
+> **Be careful.** Some of the commands below change saved settings, switch the controller's mode, or flash firmware. InputParty only *sends* the read-only requests (`02 01`, `02 02`), the live light color command (`03 01`, only when the user picks a color), and the standard Xbox startup messages. Anything marked persistent or dangerous here is documented so others can understand it, not as a suggestion to send it.
 
 ## 1. USB devices
 
@@ -63,7 +63,7 @@ Other apps holding the device open can cause `kIOReturnExclusiveAccess` (0xE0000
 Every packet starts with `[command][options][sequence][length]`:
 
 - `options & 0x20`: an internal (system) packet
-- `options & 0x10`: the sender wants an acknowledgement
+- `options & 0x10`: the sender wants an acknowledgment
 - `options & 0x80`: part of a chunked transfer
 - `options & 0x0F`: client ID
 - **length:** a variable-length number (LEB128). Every length here is under 128, so it's one byte.
@@ -83,19 +83,19 @@ The controller sends an **announce** (0x02) when it connects. After that, the ho
 (`SS` is the host's sequence number.)
 
 Input reports (0x20) arrive straight away.
-- **Linux waits for the announce before sending these** (`FLAG_DELAY_INIT`), because the dongle ignores start-up packets sent before a controller has connected. **[code]**
-- **Proteus Mac also sends them once immediately after opening the device,** and again after every announce. **[tested]**
+- **Linux waits for the announce before sending these** (`FLAG_DELAY_INIT`), because the dongle ignores startup packets sent before a controller has connected. **[code]**
+- **InputParty also sends them once immediately after opening the device,** and again after every announce. **[tested]**
 
-### 2.4 Acknowledgements **[code]**
+### 2.4 Acknowledgments **[code]**
 
-Any packet with `options & 0x10` set needs an acknowledgement:
+Any packet with `options & 0x10` set needs an acknowledgment:
 
 ```
-01 20|client SS 09   00 <command> 20|client <received lo> <received hi> 00 00 00 00
+01 20|client SS 09   00 <command> 20|client <received lo> <received hi> 00 00 <remaining lo> <remaining hi>
 ```
 
 - `SS` is the sequence number of the packet being acknowledged.
-- For a chunked packet, `received` is the number of bytes received so far.
+- For a chunked packet, `received` is the number of bytes received so far, and `remaining` the number still to come (0 if the packet isn't chunked).
 
 No keep-alive is needed.
 
@@ -125,7 +125,7 @@ No keep-alive is needed.
 - **While a stick is held pushed:** it reports about 50 times a second, because the stick is never perfectly still. The longest gap we measured while holding was 0.54 s.
 - **When the controller is switched off or drops out:** the reports simply stop, and the dongle only sends the "not linked" status about **5 seconds later**.
 
-So a host should treat "stick pushed, but no report for ~0.6 s" as the controller being gone. Otherwise the last stick position keeps acting, and the pointer runs away. Proteus Mac does exactly this.
+So a host should treat "stick pushed, but no report for ~0.6 s" as the controller being gone. Otherwise the last stick position keeps acting, and the pointer runs away. InputParty does exactly this.
 
 What gamepad mode gives you, compared with HID mode:
 - **True analog sticks** (signed 16-bit positions).
@@ -157,9 +157,9 @@ In the tables below, byte positions count from the start of the body, after the 
 |---|---|---|
 | `02 01` | Request the config header. Reply: `02 02`. **[tested]** | read-only |
 | `02 02` | Request all config pages. Reply: one `02 03` per page. **[tested]** | read-only |
-| `03 01 R G B 01` | Set the light color. The configurator's default is 22, 89, 106. **[tested]** over the cable: the blocks' light (the stick block's ring, for example) changes at once, while the power cube's ring stays blue, which seems to be its connection status. The header still reported the old color afterwards, so it seems to be **live, not saved**. Whether the configurator saves it some other way is unknown. | live (apparently) |
+| `03 01 R G B 01` | Set the light color. The configurator's default is 22, 89, 106. **[tested]** over the cable: the blocks' light (the stick block's ring, for example) changes at once, while the power cube's ring stays blue, which seems to be its connection status. The header still reported the old color afterward, so it seems to be **live, not saved**. Whether the configurator saves it some other way is unknown. | live (apparently) |
 | `07 00 id slot value` | Write one setting slot of one module: mappings, stick north angle, inversion, dead zones, gyro. **[code]** | persistent |
-| `07 01 id 00 role` | Power cube start-up role: 0 auto, 1 fixed primary, 2 fixed secondary. The configurator warns about this one. **[code]** | persistent, caution |
+| `07 01 id 00 role` | Power cube startup role: 0 auto, 1 fixed primary, 2 fixed secondary. The configurator warns about this one. **[code]** | persistent, caution |
 | `07 01 id 01 b` | Function-layer button: 0 hold, 1 toggle. **[code]** | persistent |
 | `06 01 …` | Whole-module mapping write, for older firmware. **[code]** | persistent |
 | `0A 01` / `0A 03` / `0A 05` | Macro upload: start, 56-byte chunks (each acknowledged with `0A 02`), finish. Slots A–E. **[code]** | persistent |
@@ -245,7 +245,7 @@ The layout is a **tree**: every module names its parent and the face it sits on.
   - slot 4: dead zone
   - slots 6–7: HID mapping
   - slots 8–11: function-layer mappings
-- **Power cube:** slot 0 is the start-up role, slot 1 is the function-layer hold/toggle setting.
+- **Power cube:** slot 0 is the startup role, slot 1 is the function-layer hold/toggle setting.
 - **Mapping values in gamepad mode:**
   - 0 left stick, 1 L3, 2 right stick, 3 R3
   - 5 LT, 6 RT, 7 LB, 8 RB
@@ -266,8 +266,8 @@ The layout is a **tree**: every module names its parent and the face it sits on.
 | `02 01` | The configuration changed, for example a module was snapped on. Re-read the header and pages. **[code]** |
 | `02 02`, `02 03` | Header and pages, above. **[tested]** |
 | `05 …` | A live button or stick event while the configurator is attached. Byte 2 is the module ID, bytes 3–6 are X/Y as signed 16-bit big-endian numbers, and bytes 11–12 identify a button or trigger. **[code]** We haven't checked whether these arrive without the configurator. |
-| `07 …` | **Sent about once a second over the cable, unrequested.** Not parsed by the configurator. The bytes fit 30 (module ID, value) pairs for IDs 0–29. Module 0, the power cube, read 0x3D→0x3F (61→63) while charging, which looks like a **battery percentage** **[guess]** (Proteus Mac displays this as the USB battery percentage in Settings → Controller). The dongle didn't send these during a 5-second listen. |
-| `0A 02`, `04 07 00` | Acknowledgements for macro chunks and firmware packets. **[code]** |
+| `07 …` | **Sent about once a second over the cable, unrequested.** Not parsed by the configurator. The bytes fit 30 (module ID, value) pairs for IDs 0–29. Module 0, the power cube, read 0x3D→0x3F (61→63) while charging, which looks like a **battery percentage** **[guess]** (InputParty displays this as the USB battery percentage in Settings → Controller). The dongle didn't send these during a 5-second listen. |
+| `0A 02`, `04 07 00` | Acknowledgments for macro chunks and firmware packets. **[code]** |
 
 ## 4. Two controllers, two dongles
 
@@ -277,7 +277,7 @@ The layout is a **tree**: every module names its parent and the face it sits on.
   3. Turn both cubes on within 3 minutes.
 
   How it appears to the host isn't documented. We expect it to look like one controller with the inputs combined, but that's **[guess]**.
-- **Two dongles** show up as two separate USB devices with the same vendor and product IDs. You can tell them apart by USB location or serial number. **[code]** Proteus Mac runs one gamepad-mode session per dongle and combines their buttons. In HID mode, macOS (and Proteus Mac) treats them as one keyboard and one mouse.
+- **Two dongles** show up as two separate USB devices with the same vendor and product IDs. You can tell them apart by USB location or serial number. **[code]** InputParty runs one gamepad-mode session per dongle and combines their buttons. In HID mode, macOS (and InputParty) treats them as one keyboard and one mouse.
 
 ## 5. Things we don't know yet
 
@@ -288,4 +288,4 @@ The layout is a **tree**: every module names its parent and the face it sits on.
 - What `FD 01` does, and what the module rotation values mean exactly.
 - Whether `05` live events arrive over the cable without first sending something.
 
-Corrections and additions are welcome: [open an issue](https://github.com/gourneau/proteus-mac/issues).
+Corrections and additions are welcome: [open an issue](https://github.com/gourneau/inputparty/issues).
