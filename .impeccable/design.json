@@ -1,0 +1,371 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T09:36:44Z",
+  "title": "Design System: InputParty website",
+  "extensions": {
+    "colorMeta": {
+      "orange": {
+        "role": "primary",
+        "displayName": "Block Orange",
+        "canonical": "#ff5415",
+        "tonalRamp": [
+          "#1c0200",
+          "#460f00",
+          "#752103",
+          "#a93202",
+          "#df4506",
+          "#ff764d",
+          "#feb59f",
+          "#ffe9e3"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#131517",
+        "tonalRamp": [
+          "#090b0d",
+          "#232527",
+          "#404245",
+          "#5f6164",
+          "#808385",
+          "#a3a5a8",
+          "#c7c9cc",
+          "#eceff2"
+        ]
+      },
+      "black": {
+        "role": "neutral",
+        "displayName": "Stage Black",
+        "canonical": "#0d0e0f",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#242526",
+          "#414243",
+          "#606163",
+          "#818284",
+          "#a4a5a7",
+          "#c8c9cb",
+          "#edeff0"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f7f7f6",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252524",
+          "#424241",
+          "#616160",
+          "#828281",
+          "#a5a5a4",
+          "#c9c9c8",
+          "#eeeeed"
+        ]
+      },
+      "tile": {
+        "role": "neutral",
+        "displayName": "Tile Gray",
+        "canonical": "#e4e6e7",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#242526",
+          "#414243",
+          "#606162",
+          "#818383",
+          "#a3a5a6",
+          "#c7c9ca",
+          "#edeff0"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#c6c9cc",
+        "tonalRamp": [
+          "#090b0d",
+          "#232528",
+          "#404245",
+          "#5f6164",
+          "#808385",
+          "#a2a5a8",
+          "#c6c9cc",
+          "#eceff2"
+        ]
+      },
+      "quiet": {
+        "role": "neutral",
+        "displayName": "Quiet",
+        "canonical": "#55595e",
+        "tonalRamp": [
+          "#080b0f",
+          "#22252a",
+          "#3f4247",
+          "#5e6267",
+          "#7e8388",
+          "#a1a5ab",
+          "#c5cacf",
+          "#eaeff5"
+        ]
+      },
+      "pale": {
+        "role": "neutral",
+        "displayName": "Pale",
+        "canonical": "#b9bdc1",
+        "tonalRamp": [
+          "#090b0e",
+          "#222528",
+          "#3f4246",
+          "#5e6265",
+          "#7f8386",
+          "#a2a5a9",
+          "#c6cace",
+          "#ebeff3"
+        ]
+      },
+      "ring": {
+        "role": "drawing only",
+        "displayName": "Ring Blue",
+        "canonical": "#45b4ff",
+        "tonalRamp": [
+          "#000c19",
+          "#012841",
+          "#01466d",
+          "#08679c",
+          "#108acf",
+          "#3eaef9",
+          "#97d1fd",
+          "#e0f1ff"
+        ]
+      },
+      "brass": {
+        "role": "drawing only",
+        "displayName": "Brass",
+        "canonical": "#c9a877",
+        "tonalRamp": [
+          "#130900",
+          "#342101",
+          "#583c06",
+          "#795b2b",
+          "#9c7d4d",
+          "#c09f6f",
+          "#e5c392",
+          "#feecd1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The page headline, once."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Item headings."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "The download button."
+      },
+      "intro": {
+        "displayName": "Intro",
+        "purpose": "The paragraph under a section heading."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Everything people read."
+      }
+    },
+    "shadows": [
+      {
+        "name": "button",
+        "value": "inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -1px 0 rgb(120 26 0 / .35), 0 14px 22px -10px rgb(150 38 4 / .6), 0 2px 4px rgb(80 20 0 / .22)",
+        "purpose": "the orange button at rest."
+      },
+      {
+        "name": "button-pressed",
+        "value": "inset 0 2px 6px rgb(120 26 0 / .5), 0 4px 8px -4px rgb(150 38 4 / .6)",
+        "purpose": "the same button while pressed."
+      },
+      {
+        "name": "small-control",
+        "value": "0 5px 6px -1px rgb(20 26 32 / .55), inset 0 1px 1px rgb(255 255 255 / .28)",
+        "purpose": "round buttons on a block."
+      },
+      {
+        "name": "screen",
+        "value": "0 34px 44px -22px rgb(20 26 32 / .55), 0 1px 0 1px rgb(255 255 255 / .5)",
+        "purpose": "the pretend Mac."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Default easing."
+      },
+      {
+        "name": "button",
+        "value": ".25s",
+        "purpose": "Button hover and press."
+      },
+      {
+        "name": "disclosure",
+        "value": ".3s",
+        "purpose": "Plus to minus."
+      },
+      {
+        "name": "snap",
+        "value": ".6s",
+        "purpose": "Blocks changing arrangement."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stacked",
+        "value": "1020px"
+      },
+      {
+        "name": "phone",
+        "value": "680px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Download button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action.",
+      "html": "<a class=\"ds-go\" href=\"#\">Download for Mac</a>",
+      "css": ".ds-go{display:inline-block;padding:19px 28px 20px;border-radius:15px;font-family:Rubik,\"Helvetica Neue\",sans-serif;font-weight:600;font-size:1.25rem;line-height:1.15;letter-spacing:-.012em;text-decoration:none;color:#131517;background:linear-gradient(#ff6d2c,#ff5415 60%,#f84c0f);box-shadow:inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -1px 0 rgb(120 26 0 / .35), 0 14px 22px -10px rgb(150 38 4 / .6), 0 2px 4px rgb(80 20 0 / .22);transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1),filter .25s}.ds-go:hover{transform:translateY(-2px);filter:brightness(1.05)}.ds-go:active{transform:translateY(1px);box-shadow:inset 0 2px 6px rgb(120 26 0 / .5), 0 4px 8px -4px rgb(150 38 4 / .6)}.ds-go:focus-visible{outline:3px solid #131517;outline-offset:4px}@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important}}"
+    },
+    {
+      "name": "Large download button",
+      "kind": "button",
+      "refersTo": "button-primary-big",
+      "description": "The same action, in the download section.",
+      "html": "<a class=\"ds-go-big\" href=\"#\">Download InputParty</a>",
+      "css": ".ds-go-big{display:inline-block;padding:25px 36px 26px;border-radius:18px;font-family:Rubik,\"Helvetica Neue\",sans-serif;font-weight:600;font-size:clamp(1.35rem,2vw,1.7rem);line-height:1.15;letter-spacing:-.012em;text-decoration:none;color:#131517;background:linear-gradient(#ff6d2c,#ff5415 60%,#f84c0f);box-shadow:inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -1px 0 rgb(120 26 0 / .35), 0 14px 22px -10px rgb(150 38 4 / .6), 0 2px 4px rgb(80 20 0 / .22);transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s cubic-bezier(.16,1,.3,1),filter .25s}.ds-go-big:hover{transform:translateY(-2px);filter:brightness(1.05)}.ds-go-big:active{transform:translateY(1px);box-shadow:inset 0 2px 6px rgb(120 26 0 / .5), 0 4px 8px -4px rgb(150 38 4 / .6)}.ds-go-big:focus-visible{outline:3px solid #fff;outline-offset:4px}@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important}}"
+    },
+    {
+      "name": "Choices",
+      "kind": "chip",
+      "refersTo": "choice",
+      "description": "Native radio buttons for picking one of a few.",
+      "html": "<fieldset class=\"ds-choices\"><legend>Snap it together as</legend><label><input type=\"radio\" name=\"ds-shape\" checked><span>a row</span></label><label><input type=\"radio\" name=\"ds-shape\"><span>a corner</span></label></fieldset>",
+      "css": ".ds-choices{font-family:\"Atkinson Hyperlegible Next\",system-ui,sans-serif;font-size:1.125rem;line-height:1.55;color:#131517;border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.ds-choices legend{float:left;padding:0;margin-right:6px}.ds-choices label{position:relative;cursor:pointer}.ds-choices input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}.ds-choices span{display:block;padding:7px 14px;border-radius:9px;background:rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(19 21 23/.55);font-weight:600}.ds-choices label:hover span{background:#fff}.ds-choices input:checked+span{background:#131517;color:#fff}.ds-choices input:focus-visible+span{outline:3px solid #131517;outline-offset:3px}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "description": "Header links.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Main\"><a href=\"#\">Proteus</a><a href=\"#\">Controllers</a><a href=\"#\">Questions</a></nav>",
+      "css": ".ds-nav{font-family:\"Atkinson Hyperlegible Next\",system-ui,sans-serif;display:flex;gap:30px;font-weight:600;font-size:1.05rem;line-height:1.55}.ds-nav a{color:#131517;text-decoration:none;padding:8px 0;text-underline-offset:4px}.ds-nav a:hover{text-decoration:underline;text-decoration-color:#ff5415;text-decoration-thickness:3px}.ds-nav a:focus-visible{outline:3px solid #131517;outline-offset:4px;border-radius:6px}"
+    },
+    {
+      "name": "Layer keys",
+      "kind": "custom",
+      "refersTo": "layer-key",
+      "description": "Touching blocks, one per layer. Pictures, not controls.",
+      "html": "<div class=\"ds-keys\"><span class=\"ds-key ds-key-orange\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 2.5v17l4.6-4.3 2.9 6.5 3-1.3-2.9-6.4h6.2z\" fill=\"currentColor\"/></svg></span><span class=\"ds-key\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3v18M6.5 8.5 12 3l5.5 5.5M6.5 15.5 12 21l5.5-5.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span><span class=\"ds-key ds-key-black\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 9.5v5h4l5 4.5V5L7 9.5z\" fill=\"currentColor\"/><path d=\"M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6a8.4 8.4 0 0 1 0 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\"/></svg></span></div>",
+      "css": ".ds-keys{display:grid;grid-template-columns:repeat(3,140px);padding-bottom:40px}.ds-key{--c:#131517;--f:linear-gradient(160deg,#fff,#ececeb);--e:#d3d6d8;--s:#a9adb1;display:grid;place-items:center;height:110px;border-radius:22px;color:var(--c);background:var(--f);box-shadow:inset 0 1px 1px rgb(255 255 255/.55),inset 0 0 0 1px var(--e),0 12px 0 -1px var(--s),0 30px 26px -12px rgb(20 26 32/.45)}.ds-key svg{width:40px;height:40px}.ds-key-orange{--f:linear-gradient(160deg,#ff7431,#ff4c0d);--e:#f25017;--s:#b62a04}.ds-key-black{--c:#fff;--f:linear-gradient(160deg,#393b3f,#17191b);--e:#3e4145;--s:#060607}"
+    },
+    {
+      "name": "Timing strip",
+      "kind": "custom",
+      "description": "What the hand does, above what the Mac does.",
+      "html": "<div class=\"ds-strip\"><span>You</span><div><i style=\"left:4%;width:8%\"></i><i style=\"left:46%;width:40%\"></i></div><span>Mac</span><div><i class=\"ds-on\" style=\"left:12%;width:12%\">click</i><i class=\"ds-off\" style=\"left:58%;width:28%\">scroll</i></div></div>",
+      "css": ".ds-strip{font-family:\"Atkinson Hyperlegible Next\",system-ui,sans-serif;font-size:1rem;color:#131517;display:grid;grid-template:34px 34px/46px 1fr;gap:8px 10px;width:100%;min-width:420px}.ds-strip span{align-self:center;font-weight:650}.ds-strip div{position:relative;border-radius:7px;background:#e4e6e7}.ds-strip i{position:absolute;top:0;bottom:0;border-radius:7px;background:#131517;font-style:normal;font-weight:700;display:grid;place-items:center}.ds-strip .ds-on{background:#ff5415}.ds-strip .ds-off{background:#b9bec2}"
+    },
+    {
+      "name": "Question",
+      "kind": "custom",
+      "description": "A native disclosure row.",
+      "html": "<details class=\"ds-q\"><summary>Do I need a Proteus?</summary><p>No. Any gamepad macOS supports will do.</p></details>",
+      "css": ".ds-q{font-family:\"Atkinson Hyperlegible Next\",system-ui,sans-serif;font-size:1.125rem;line-height:1.55;color:#131517;border-block:1px solid #c6c9cc;min-width:360px}.ds-q summary{cursor:pointer;list-style:none;padding:19px 46px 19px 0;font-family:Rubik,\"Helvetica Neue\",sans-serif;font-weight:600;font-size:1.18rem;line-height:1.35;letter-spacing:-.012em;position:relative}.ds-q summary::-webkit-details-marker{display:none}.ds-q summary::before,.ds-q summary::after{content:\"\";position:absolute;right:6px;top:50%;width:18px;height:2.5px;margin-top:-1px;background:#131517;transition:rotate .3s cubic-bezier(.16,1,.3,1)}.ds-q summary::after{rotate:90deg}.ds-q[open] summary::after{rotate:0deg}.ds-q summary:hover::before,.ds-q summary:hover::after{background:#cc3600}.ds-q summary:focus-visible{outline:3px solid #131517;outline-offset:4px;border-radius:6px}.ds-q p{margin:0;padding-bottom:24px;max-width:62ch}@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important}}"
+    },
+    {
+      "name": "Step number",
+      "kind": "custom",
+      "refersTo": "step-number",
+      "description": "Numbers for a real sequence, on black.",
+      "html": "<span class=\"ds-step\">1</span>",
+      "css": ".ds-step{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:#fff;color:#131517;font-family:Rubik,\"Helvetica Neue\",sans-serif;font-weight:600;font-size:1.1rem;line-height:1}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Blocks that snap together",
+    "overview": "The app icon sets the look: a satin white block, a matte black block with a knurled thumbstick, and one strong orange block, lit softly from above on a pale gray tile. The website uses the same materials. It should feel precise and tactile, like good hardware.\n\nThe fun comes from what the page does, such as the working controller, and from a few party words. The drawing is playful; the text is plain. Josh rejected an earlier soft, fat, pastel version as \"toyish\", and ruled out 1980s arcade imagery.\n\nThis system covers the website only. The macOS app uses standard system controls and is not part of it.",
+    "keyCharacteristics": [
+      "White, black, gray and one orange.",
+      "Whole sections change color; content is not boxed into cards.",
+      "Objects have thickness and light. Text areas are flat.",
+      "Drawings are code (SVG and CSS). The app is shown with real screenshots.",
+      "Everything works with one hand, a keyboard or a switch."
+    ],
+    "rules": [
+      {
+        "name": "The One Orange Rule",
+        "body": "Orange is the only accent. Blue appears only where it is real: the Proteus's light ring and app screenshots.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink on Orange Rule",
+        "body": "Text and symbols on orange are ink (5.7:1), never white (3.2:1). Orange is not used for text on light backgrounds (3:1). The white pointer in the app icon stays inside the icon.",
+        "section": "colors"
+      },
+      {
+        "name": "The Words Too Rule",
+        "body": "Color never carries state alone. Add a word, a check mark or a shape.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Jobs Rule",
+        "body": "Rubik is for headings, buttons, questions, step numbers and letters on controller buttons. Atkinson is for everything people read.",
+        "section": "typography"
+      },
+      {
+        "name": "The Real Object Rule",
+        "body": "Only things that stand for a physical object, a button or a window get a shadow. A block's visible front is part of its drawing, not a shadow style to put on panels.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** start from the app icon when drawing something new: same three materials, same light from above.",
+      "**Do** make targets large. Many visitors have limited hand use. Aim for at least 44px on new controls; some current ones are smaller.",
+      "**Do** make everything work by keyboard and switch, with one hand. Any drag needs a press or key that does the same job.",
+      "**Do** meet WCAG 2.2 AA contrast, and check text on gradients at their weakest point.",
+      "**Do** respect reduced motion in both CSS and scripts.",
+      "**Do** say what changed in words as well as showing it."
+    ],
+    "donts": [
+      "**Don't** use soft, fat or pastel shapes. That look was rejected as toyish.",
+      "**Don't** use 1980s arcade imagery: arcade joysticks, retro stripes, pixel art or neon. The Proteus's thumbstick and its light ring are real parts and are fine.",
+      "**Don't** add a second accent color.",
+      "**Don't** put white text on orange.",
+      "**Don't** put text in raised cards. Use a section color, a column or a divider.",
+      "**Don't** use pitying words or pictures about disability."
+    ]
+  }
+}
