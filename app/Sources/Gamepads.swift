@@ -60,6 +60,8 @@ final class Gamepads {
     /// stick always wiggles a little, so a stick held over this long with no change at all
     /// is treated as let go. The next real movement picks it straight back up.
     static let quietAfter = 1.5
+    /// At the very edge a stick can't wiggle, so a real hold can look the same: wait longer.
+    static let quietAfterAtEdge = 4.0
 
     func start() {
         guard observers.isEmpty else { return }
@@ -81,8 +83,9 @@ final class Gamepads {
     func rescan() {
         guard !observers.isEmpty else { return }
         let now = GCController.controllers()
-        for c in now where ids[ObjectIdentifier(c)] == nil { connected(c) }
         let present = Set(now.map(ObjectIdentifier.init))
+        skipped.formIntersection(present)   // a new gamepad can get a gone one's address
+        for c in now where ids[ObjectIdentifier(c)] == nil { connected(c) }
         for c in controllers.values where !present.contains(ObjectIdentifier(c)) { disconnected(c) }
         letGoOfQuietSticks()
     }
@@ -90,8 +93,10 @@ final class Gamepads {
     private func letGoOfQuietSticks() {
         let now = CACurrentMediaTime()
         for (id, s) in states where !quiet.contains(id) && now - (heardAt[id] ?? now) > Self.quietAfter {
-            let tilted = [(s.leftX, s.leftY), (s.rightX, s.rightY)].contains { hypot(Double($0), Double($1)) / 32767 > 0.1 }
-            guard tilted else { continue }
+            let tilt = [(s.leftX, s.leftY), (s.rightX, s.rightY)].map { hypot(Double($0), Double($1)) / 32767 }.max() ?? 0
+            guard tilt > 0.1, tilt < 0.98 || now - (heardAt[id] ?? now) > Self.quietAfterAtEdge else { continue }
+            // Plugged in: its battery can't have died, so it means it.
+            if let b = controllers[id]?.battery, b.batteryState == .charging || b.batteryState == .full { continue }
             var rest = s
             rest.leftX = 0; rest.leftY = 0; rest.rightX = 0; rest.rightY = 0
             quiet.insert(id)

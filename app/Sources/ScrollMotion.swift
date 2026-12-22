@@ -72,6 +72,9 @@ final class ScrollMotion {
     private var remX = 0.0, remY = 0.0   // sub-pixel leftovers
     private var gestureStarted = false, momentumStarted = false
 
+    /// Nothing moving or left to finish.
+    var isIdle: Bool { state == .idle }
+
     /// One display frame. `targetX/Y` is what the stick asks for (0 when let go).
     func frame(targetX: Double, targetY: Double, dt: Double) {
         let pushing = targetX != 0 || targetY != 0

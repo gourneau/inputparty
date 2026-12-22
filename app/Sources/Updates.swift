@@ -90,7 +90,11 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
             guard Prefs.shared.checkUpdates,
                   Date().timeIntervalSince1970 - d.double(forKey: "lastUpdateCheck") > 86_400 else { return }
         }
-        if case .downloading = state { return }
+        switch state {
+        case .checking, .downloading, .installing: return
+        default: break
+        }
+        let before = state   // an update already found or downloaded isn't lost by checking again
         state = .checking
         Updates.check { [weak self] result in
             guard let self else { return }
@@ -98,8 +102,17 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
             case .success(let newer):
                 d.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
                 self.lastChecked = Date()
-                self.state = newer.map { .available($0) } ?? .upToDate
+                if case .downloaded(let have, let zip) = before, FileManager.default.fileExists(atPath: zip.path),
+                   newer.map({ !Updates.isNewer($0.version, than: have.version) }) ?? true {
+                    self.state = before
+                } else {
+                    self.state = newer.map { .available($0) } ?? .upToDate
+                }
             case .failure:
+                switch before {
+                case .available, .downloaded: self.state = before; return
+                default: if !userAsked { self.state = before; return }
+                }
                 self.state = .failed("Couldn't reach GitHub. Check your connection and try again.")
             }
         }
@@ -191,6 +204,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     private static func install(zip: URL) -> Result<URL, InstallFailure> {
         let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent("ProteusMacUpdate-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: work) }
         do {
             try fm.createDirectory(at: work, withIntermediateDirectories: true)
             let unzip = Process()
@@ -203,11 +217,29 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
                 return .failure(.init("The download doesn't contain the app."))
             }
             guard isOurs(newApp) else { return .failure(.init("The downloaded app isn't signed by Proteus Mac's developer, so it wasn't installed.")) }
-            let current = Bundle.main.bundleURL
-            let target = current.deletingLastPathComponent().appendingPathComponent(newApp.lastPathComponent)
-            try fm.trashItem(at: current, resultingItemURL: nil)
-            if target != current, fm.fileExists(atPath: target.path) { try fm.trashItem(at: target, resultingItemURL: nil) }
-            try fm.moveItem(at: newApp, to: target)
+            let version = NSDictionary(contentsOf: newApp.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String
+            guard let version, Updates.isNewer(version, than: Updates.current) else {
+                return .failure(.init("The download is version \(version ?? "unknown"), which isn't newer than this one, so it wasn't installed."))
+            }
+            let current = Bundle.main.bundleURL, folder = current.deletingLastPathComponent()
+            let target = folder.appendingPathComponent(newApp.lastPathComponent)
+            // Bring it next to the old one first: a full disk or a permission problem shows up
+            // here, before anything is touched. The swap itself is then only renames.
+            let staged = folder.appendingPathComponent(".ProteusMacUpdate-\(UUID().uuidString).app")
+            defer { try? fm.removeItem(at: staged) }   // (gone already if all went well)
+            try fm.moveItem(at: newApp, to: staged)
+            var trashed: [(from: URL, to: URL)] = []
+            do {
+                for old in target == current ? [current] : [current, target] where fm.fileExists(atPath: old.path) {
+                    var to: NSURL?
+                    try fm.trashItem(at: old, resultingItemURL: &to)
+                    if let to { trashed.append((old, to as URL)) }
+                }
+                try fm.moveItem(at: staged, to: target)
+            } catch {
+                for t in trashed.reversed() { try? fm.moveItem(at: t.to, to: t.from) }   // put the old one back
+                throw error
+            }
             return .success(target)
         } catch {
             return .failure(.init("Couldn't install it here: \(error.localizedDescription). Use Show in Finder instead."))
@@ -235,11 +267,16 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
         return dict[kSecCodeInfoTeamIdentifier as String] as? String
     }
 
-    private static func relaunch(_ app: URL) {
+    /// Quit, and open `app` once we're really gone. (Opening it any sooner only brings
+    /// the copy that's quitting to the front, and letting go of the dongle takes a moment.)
+    static func relaunch(_ app: URL) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "sleep 0.8; /usr/bin/open \"$0\"", app.path]
-        try? p.run()
+        p.arguments = ["-c", """
+            n=0; while /bin/kill -0 "$1" 2>/dev/null && [ $n -lt 150 ]; do sleep 0.1; n=$((n+1)); done
+            sleep 0.3; /usr/bin/open "$0"
+            """, app.path, String(ProcessInfo.processInfo.processIdentifier)]
+        do { try p.run() } catch { return }   // don't quit with nothing to bring us back
         NSApp.terminate(nil)
     }
 }

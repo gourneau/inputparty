@@ -225,6 +225,44 @@ final class Prefs: ObservableObject {
     /// would freeze today's defaults in place and hide better defaults in later versions.)
     private var loading = false
 
+    /// What each number can be: the same as its slider. A bad one (an edited or damaged
+    /// settings file) is pulled into range rather than crashing or breaking the stick.
+    private static let ranges: [String: ClosedRange<Double>] = [
+        "topSpeed": 300...6000, "curve": 1...3.5, "deadZone": 0...0.4, "boostThreshold": 0.5...1, "boostRamp": 0.3...5,
+        "maxBoost": 1.5...10, "volumeRate": 5...150, "smoothing": 0...0.2, "glideLength": 0.15...1.2, "badgeReturn": 0.1...3,
+        "yieldAfter": 0.015...0.3, "soundVolume": 0.05...1, "gipPointerSpeed": 150...4000, "gipDeadZone": 0.03...0.35,
+        "stickMax": 1...32767, "trainingUntil": 0...1e11,
+    ]
+    private func number(_ key: String) -> Double {
+        let v = d.double(forKey: key), range = Self.ranges[key]!
+        return v.isFinite ? min(max(v, range.lowerBound), range.upperBound) : Self.factory[key] as? Double ?? range.lowerBound
+    }
+
+    private func savedTrigger(_ page: String, _ usage: String) -> Trigger? {
+        guard let p = UInt32(exactly: d.integer(forKey: page)), let u = UInt32(exactly: d.integer(forKey: usage)) else { return nil }
+        let t = Trigger(page: p, usage: u)
+        return t.isGIP ? (GIPButton(rawValue: u) == nil ? nil : t) : Trigger.usable(page: p, usage: u) ? t : nil
+    }
+
+    /// Remaps one by one, so one this version can't read (from a newer version, say)
+    /// doesn't take the rest with it.
+    private static func readRemaps(_ json: Any) -> (good: [Remap], skipped: Int) {
+        guard let list = json as? [Any] else { return ([], 1) }
+        let good = list.compactMap { item -> Remap? in
+            guard var o = item as? [String: Any], let to = o["to"] as? [String: Any] else { return nil }
+            // Output reads tolerantly; an unknown kind or action would turn into something else.
+            if let kind = to["kind"] as? String, Output.Kind(rawValue: kind) == nil { return nil }
+            if let action = to["system"] as? String, SystemAction(rawValue: action) == nil { return nil }
+            if o["id"] == nil { o["id"] = UUID().uuidString }
+            return read(Remap.self, o)
+        }
+        return (good, list.count - good.count)
+    }
+    private static func read<T: Decodable>(_ type: T.Type, _ json: Any) -> T? {
+        guard JSONSerialization.isValidJSONObject(json), let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
     private func load() {
         loading = true
         defer { loading = false }
@@ -235,18 +273,18 @@ final class Prefs: ObservableObject {
             if let usage = oldKeys[old] { d.set(0x07, forKey: "triggerPage"); d.set(usage, forKey: "triggerUsage") }
             d.removeObject(forKey: "toggleKey")
         }
-        trigger = Trigger(page: UInt32(d.integer(forKey: "triggerPage")), usage: UInt32(d.integer(forKey: "triggerUsage")))
+        trigger = savedTrigger("triggerPage", "triggerUsage") ?? .stickClick
         // 1.4 and earlier saved Backspace as if it were chosen. Unless someone picked a
         // button since, use the stick click (E), the new default.
         if trigger == .backspace, !d.bool(forKey: "triggerChosen") {
             d.removeObject(forKey: "triggerPage"); d.removeObject(forKey: "triggerUsage")
             trigger = .stickClick
         }
-        gipTrigger = Trigger(page: UInt32(d.integer(forKey: "gipTriggerPage")), usage: UInt32(d.integer(forKey: "gipTriggerUsage")))
-        gipPointerSpeed = d.double(forKey: "gipPointerSpeed")
-        gipDeadZone = d.double(forKey: "gipDeadZone")
+        gipTrigger = savedTrigger("gipTriggerPage", "gipTriggerUsage") ?? .gipStickClick
+        gipPointerSpeed = number("gipPointerSpeed")
+        gipDeadZone = number("gipDeadZone")
         gamepadUse = GamepadUse(rawValue: d.string(forKey: "gamepadUse") ?? "") ?? .ask
-        remaps = d.data(forKey: "remaps").flatMap { try? JSONDecoder().decode([Remap].self, from: $0) } ?? []
+        remaps = d.data(forKey: "remaps").flatMap { try? JSONSerialization.jsonObject(with: $0) }.map { Self.readRemaps($0).good } ?? []
         if d.bool(forKey: "demo"), remaps.isEmpty {   // sample remaps for documentation screenshots
             remaps = [Remap(from: Trigger(page: 7, usage: 0x1B), to: Output(kind: .mouse, button: 1)),
                       Remap(from: Trigger(page: 7, usage: 0x1C), to: Output(kind: .key, key: 0x07, command: true, control: true)),
@@ -256,30 +294,30 @@ final class Prefs: ObservableObject {
         behavior = ButtonBehavior(rawValue: d.string(forKey: "behavior") ?? "") ?? .toggle
         indicator = Indicator(rawValue: d.string(forKey: "indicator") ?? "") ?? .iconOnly
         hudPlace = HUDPlace(rawValue: d.string(forKey: "hudPlace") ?? "") ?? .pointer
-        topSpeed = d.double(forKey: "topSpeed")
-        curve = d.double(forKey: "curve")
-        deadZone = d.double(forKey: "deadZone")
+        topSpeed = number("topSpeed")
+        curve = number("curve")
+        deadZone = number("deadZone")
         horizontal = d.bool(forKey: "horizontal")
         axisLock = d.bool(forKey: "axisLock")
         reverse = d.bool(forKey: "reverse")
         boost = d.bool(forKey: "boost")
-        boostThreshold = d.double(forKey: "boostThreshold")
-        boostRamp = d.double(forKey: "boostRamp")
-        maxBoost = d.double(forKey: "maxBoost")
-        stickMax = d.double(forKey: "stickMax")
-        volumeRate = d.double(forKey: "volumeRate")
+        boostThreshold = number("boostThreshold")
+        boostRamp = number("boostRamp")
+        maxBoost = number("maxBoost")
+        stickMax = number("stickMax")
+        volumeRate = number("volumeRate")
         lockPointer = d.bool(forKey: "lockPointer")
         blockUnmapped = d.bool(forKey: "blockUnmapped")
         linkLayers = d.bool(forKey: "linkLayers")
         checkUpdates = d.bool(forKey: "checkUpdates")
         keepStats = d.bool(forKey: "keepStats")
         statsUnits = StatsUnits(rawValue: d.string(forKey: "statsUnits") ?? "") ?? .automatic
-        smoothing = d.double(forKey: "smoothing")
+        smoothing = number("smoothing")
         scrollStyle = ScrollStyle(rawValue: d.string(forKey: "scrollStyle") ?? "") ?? .smooth
         glide = d.bool(forKey: "glide")
-        glideLength = d.double(forKey: "glideLength")
+        glideLength = number("glideLength")
         pointerBadge = d.bool(forKey: "pointerBadge")
-        trainingUntil = d.double(forKey: "trainingUntil")
+        trainingUntil = number("trainingUntil")
         stickJobs = d.data(forKey: "stickJobs").flatMap { try? JSONDecoder().decode([String: StickJobs].self, from: $0) } ?? [:]
         // 1.12 builds had one setting for every controller: it becomes the Proteus's.
         if let l = d.string(forKey: "leftStick"), let r = d.string(forKey: "rightStick") {
@@ -292,10 +330,10 @@ final class Prefs: ObservableObject {
         pressColors = d.bool(forKey: "pressColors")
         training = d.bool(forKey: "training")
         badgeHidesOnMove = d.bool(forKey: "badgeHidesOnMove")
-        badgeReturn = d.double(forKey: "badgeReturn")
+        badgeReturn = number("badgeReturn")
         badgeWaitsForProteus = d.bool(forKey: "badgeWaitsForProteus")
         hidePointer = d.bool(forKey: "hidePointer")
-        yieldAfter = d.double(forKey: "yieldAfter")
+        yieldAfter = number("yieldAfter")
         sound = d.bool(forKey: "sound")
         if let data = d.data(forKey: "layers"), let saved = try? JSONDecoder().decode([Layer].self, from: data), !saved.isEmpty {
             layers = saved
@@ -308,10 +346,9 @@ final class Prefs: ObservableObject {
             // Save them now, so their IDs stay the same (a layer's own button points at its ID).
             if let data = try? JSONEncoder().encode(layers) { d.set(data, forKey: "layers") }
         }
-        soundVolume = d.double(forKey: "soundVolume")
+        soundVolume = number("soundVolume")
     }
 
-    /// Restore everything except the learned stick range.
     /// Everything back to how a fresh install starts: settings, layers, remaps,
     /// the switch button and the learned stick range.
     func resetToFactory() {
@@ -331,7 +368,8 @@ final class Prefs: ObservableObject {
         for key in Self.factory.keys where key != "stickMax" {
             if let value = d.object(forKey: key) { settings[key] = value }
         }
-        var file: [String: Any] = ["app": "Proteus Mac", "format": 1, "settings": settings]
+        var file: [String: Any] = ["app": "Proteus Mac", "format": 1, "settings": settings,
+                                   "gipDefaultsAdded": d.bool(forKey: "gipDefaultsAdded")]
         for (key, value) in [("layers", try? JSONEncoder().encode(layers)), ("remaps", try? JSONEncoder().encode(remaps)),
                              ("offApps", try? JSONEncoder().encode(offApps)),
                              ("stickJobs", try? JSONEncoder().encode(stickJobs))] {
@@ -340,31 +378,55 @@ final class Prefs: ObservableObject {
         return try? JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys])
     }
 
-    /// Load settings exported from Proteus Mac. Returns false if the file isn't one.
-    func importData(_ data: Data) -> Bool {
+    /// Load settings exported from Proteus Mac. Returns how many things in it couldn't be
+    /// read and were left out, or nil if the file isn't one.
+    func importData(_ data: Data) -> Int? {
         guard let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              file["app"] as? String == "Proteus Mac" else { return false }
-        if let settings = file["settings"] as? [String: Any] {
-            for (key, value) in settings where Self.factory[key] != nil && key != "stickMax" {
-                // Only take values of the right kind.
-                let expected = Self.factory[key]!
-                if (expected is String && value is String) || (expected is NSNumber && value is NSNumber) {
-                    d.set(value, forKey: key)
-                }
+              file["app"] as? String == "Proteus Mac" else { return nil }
+        var skipped = 0
+        for (key, value) in settings(file) ?? [:] where Self.factory[key] != nil && key != "stickMax" {
+            // Only take values of the right kind. (load() keeps numbers in range.)
+            let expected = Self.factory[key]!
+            if (expected is String && value is String) || (expected is NSNumber && value is NSNumber) {
+                d.set(value, forKey: key)
+            } else { skipped += 1 }
+        }
+        if let json = file["layers"] {
+            let list = json as? [Any] ?? []
+            let good = list.compactMap { Self.read(Layer.self, $0) }
+            skipped += max(list.count - good.count, good.isEmpty ? 1 : 0)
+            if !good.isEmpty { d.set(try? JSONEncoder().encode(good), forKey: "layers") }
+        }
+        if let json = file["remaps"] {
+            let (good, bad) = Self.readRemaps(json)
+            skipped += bad
+            if json is [Any] {
+                d.set(try? JSONEncoder().encode(good), forKey: "remaps")
+                // The starting controller remaps: as in the file, so ones removed there stay
+                // removed, and ones never there (an HID-only setup) are still added.
+                d.set(file["gipDefaultsAdded"] as? Bool ?? false, forKey: "gipDefaultsAdded")
             }
         }
-        for key in ["layers", "remaps", "offApps", "stickJobs"] {
-            if let json = file[key], let raw = try? JSONSerialization.data(withJSONObject: json) {
-                let valid = key == "layers" ? (try? JSONDecoder().decode([Layer].self, from: raw)).map { !$0.isEmpty } ?? false
-                          : key == "offApps" ? (try? JSONDecoder().decode([String].self, from: raw)) != nil
-                          : key == "stickJobs" ? (try? JSONDecoder().decode([String: StickJobs].self, from: raw)) != nil
-                                             : (try? JSONDecoder().decode([Remap].self, from: raw)) != nil
-                if valid { d.set(raw, forKey: key) }
+        if let json = file["offApps"] {
+            if let apps = json as? [String] { d.set(try? JSONEncoder().encode(apps), forKey: "offApps") } else { skipped += 1 }
+        }
+        if let json = file["stickJobs"] {
+            var jobs: [String: StickJobs] = [:]
+            for (key, value) in json as? [String: Any] ?? [:] {
+                guard let sides = value as? [String: Any] else { skipped += 1; continue }
+                let side = { (name: String) -> StickAction? in
+                    guard let raw = sides[name], !(raw is NSNull) else { return nil }
+                    let action = (raw as? String).flatMap(StickAction.init(rawValue:))
+                    if action == nil { skipped += 1 }
+                    return action
+                }
+                jobs[key] = StickJobs(left: side("left"), right: side("right"))
             }
+            d.set(try? JSONEncoder().encode(jobs), forKey: "stickJobs")
         }
         if settings(file)?["triggerUsage"] != nil { d.set(true, forKey: "triggerChosen") }
         load()
-        return true
+        return skipped
     }
 
     private func settings(_ file: [String: Any]) -> [String: Any]? { file["settings"] as? [String: Any] }
@@ -423,13 +485,8 @@ final class Live: ObservableObject {
     @Published var tapOn = false
     @Published var pane = UserDefaults.standard.string(forKey: "startPane") ?? "overview"   // Settings page shown
     @Published var learning: UUID?       // which Detect button is waiting for a press
-    @Published var stick = CGPoint.zero   // -1...1 on each axis, y down
-    @Published var sticks: [LiveStick] = []   // controller mode: every stick in use, raw, for the Overview
-    @Published var speed = 0.0           // pixels per second
-    @Published var boost = 1.0
+    @Published var setupPage = UserDefaults.standard.integer(forKey: "setupPage")   // Setup: 0 permissions, 1 choices
 
-    /// Only controller-mode dongles here, working: those are read over USB directly, so
-    /// Input Monitoring isn't needed (Accessibility still is, to post the clicks and motion).
     /// How the Proteus is talking to this Mac right now, for the mode badge.
     var modeName: String? {
         let gip = gipOpen, hid = hidConnected
@@ -443,16 +500,38 @@ final class Live: ObservableObject {
     /// means nothing has been heard since the dongle was plugged in.
     var controllerAsleep: Bool {
         // Another gamepad is in use: something is working, so don't look asleep.
-        if !gamepads.isEmpty && Prefs.shared.gamepadUse == .on { return false }
+        if padsInUse { return false }
         if gipOpen && !hidConnected { return gipAsleep }
         if hidConnected && !gipOpen { return !heardInput }
         return false
     }
+    /// Only controller-mode dongles here, working: those are read over USB directly, so
+    /// Input Monitoring isn't needed (Accessibility still is, to post the clicks and motion).
     var controllerModeOnly: Bool { gipOpen && !hidConnected && !usbProducts.contains(proteusHIDProduct) }
-    var ready: Bool { tapOn && (hidOpen || controllerModeOnly) }
+    /// Another gamepad is connected and Proteus Mac is using it.
+    var padsInUse: Bool { !gamepads.isEmpty && Prefs.shared.gamepadUse == .on }
+    /// ...and there's no HID-mode dongle, the one thing Input Monitoring is for.
+    private var padsOnly: Bool { padsInUse && !hidConnected && !usbProducts.contains(proteusHIDProduct) }
+    var ready: Bool { tapOn && (hidOpen || controllerModeOnly || padsOnly) }
+    /// Some controller's button presses reach us, so Detect works.
+    var canDetect: Bool { ready && (connected || padsInUse) }
 
     /// Assign only when different, so SwiftUI and the menu bar don't redraw for nothing.
     func set<T: Equatable>(_ path: ReferenceWritableKeyPath<Live, T>, _ value: T) {
+        if self[keyPath: path] != value { self[keyPath: path] = value }
+    }
+}
+
+/// Where the sticks are, up to 30 times a second. Apart from Live, so only the stick
+/// preview redraws for it, not every page.
+final class StickFeed: ObservableObject {
+    static let shared = StickFeed()
+    @Published var stick = CGPoint.zero   // -1...1 on each axis, y down
+    @Published var sticks: [LiveStick] = []   // controller mode: every stick in use, raw
+    @Published var speed = 0.0           // pixels per second
+    @Published var boost = 1.0
+
+    func set<T: Equatable>(_ path: ReferenceWritableKeyPath<StickFeed, T>, _ value: T) {
         if self[keyPath: path] != value { self[keyPath: path] = value }
     }
 }

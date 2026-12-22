@@ -345,8 +345,9 @@ private final class GIPSession {
                     self.readErrors = 0
                     if count > 0 { self.received([UInt8](data.subdata(with: NSRange(location: 0, length: count)))) }
                     self.q.async { self.read() }
-                } else if result == kIOReturnAborted || result == kIOReturnNoDevice || result == kIOReturnNotAttached {
-                    return   // closing, or unplugged (the unplug notification cleans up)
+                } else if result == kIOReturnNoDevice || result == kIOReturnNotAttached {
+                    return   // unplugged (the unplug notification cleans up)
+                // (Aborted, when we're not closing, is macOS or a cleared stall: read again.)
                 } else {
                     self.readFailed(result)
                 }
@@ -529,6 +530,7 @@ private final class GIPSession {
     }
 
     /// One write at a time, the next when the last one finishes (like xpad).
+    private var retriedWrite = false
     private func queue(_ bytes: [UInt8]) {
         outQueue.append(bytes)
         pump()
@@ -543,9 +545,18 @@ private final class GIPSession {
             writing = true
             writeID += 1
             let mine = writeID
-            try pipe.enqueueIORequest(with: data, completionTimeout: 0) { [weak self] _, _ in
+            try pipe.enqueueIORequest(with: data, completionTimeout: 0) { [weak self] result, _ in
                 guard let self, self.writeID == mine else { return }
                 self.writing = false
+                if result == kIOReturnSuccess {
+                    self.retriedWrite = false
+                } else if !self.stopping, ![kIOReturnAborted, kIOReturnNoDevice, kIOReturnNotAttached].contains(result) {
+                    // An error halts the pipe until it's cleared. Send this packet once more, then move on.
+                    self.log?(String(format: "write error 0x%08x", UInt32(bitPattern: result)))
+                    try? self.outPipe?.clearStall()
+                    if !self.retriedWrite { self.outQueue.insert(bytes, at: 0) }
+                    self.retriedWrite.toggle()
+                }
                 self.q.async { self.pump() }
             }
             // Interrupt transfers can't have a timeout, so if the dongle never takes it, give up after 0.5 s.

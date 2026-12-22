@@ -38,20 +38,23 @@ final class Engine {
     static let shared = Engine()
     private let prefs = Prefs.shared
     private let live = Live.shared
+    private let feed = StickFeed.shared
 
     private var manager: IOHIDManager?
     private var tap: CFMachPort?
     private var devices = 0 {   // the Proteus's HID devices (dongle in HID mode)
-        didSet { connectionChanged(grew: devices > oldValue) }
+        didSet { connectionChanged(from: oldValue, to: devices) }
     }
     private var gipDongles = 0 {   // dongles in controller (Xbox) mode with a working session
-        didSet { connectionChanged(grew: gipDongles > oldValue) }
+        didSet { connectionChanged(from: oldValue, to: gipDongles) }
     }
 
-    private func connectionChanged(grew: Bool) {
+    private func connectionChanged(from old: Int, to new: Int) {
         live.set(\.connected, devices + gipDongles > 0)
         live.set(\.hidConnected, devices > 0)
-        if grew { DispatchQueue.main.async { self.updateFreeze() } }   // reconnected mid-layer
+        // Plugged in mid-layer: lock its pointer. Unplugged: show the pointer again. Only on a
+        // real change: controller mode sets its count on every status packet.
+        if old != new { DispatchQueue.main.async { self.updateFreeze() } }
         if devices + gipDongles == 0 { live.set(\.heardInput, false) }
     }
 
@@ -62,7 +65,12 @@ final class Engine {
     /// Layers → "Switch layers together" is on. Keyed by controller (Prefs.proteusKey, or a
     /// gamepad's key), or "*" for all of them while they switch together.
     private var layerIndexes: [String: Int] = [:]
-    private var returnLayers: [String: Int] = [:]   // where a held (momentary) layer goes back to
+    private var layerOrder: [UUID] = []         // the layers those indexes were for, to follow edits
+    private var shown: (id: UUID, stick: StickAction)?   // what layerShown() last set up
+    /// Buttons holding a layer (while-held layers, or the mode button set to Hold), oldest
+    /// first, and the layer to go back to once they're all let go. By slot, like layerIndexes.
+    private var holds: [String: [(held: Held, layer: UUID)]] = [:]
+    private var holdBase: [String: UUID] = [:]
     /// The controller used last. The windows, menu bar icon, badge and HUD show its layer,
     /// and the Overview's "Switch to" button and the menu switch it.
     private(set) var focus = Prefs.proteusKey
@@ -90,11 +98,28 @@ final class Engine {
         layerShown()
     }
 
+    /// The stick moved, rather than a button: that takes over only once the controller in
+    /// use is at rest. Otherwise two sticks pushed at once would trade places every report.
+    private func stickFocus(on source: String, now: Double) {
+        if source == focus { focusPushed = now; return }
+        let pushed = gipStates.contains { id, s in   // a stick held still sends nothing new
+            key(id) == focus && max(hypot(Double(s.leftX), Double(s.leftY)), hypot(Double(s.rightX), Double(s.rightY))) / 32767
+                > max(prefs.gipDeadZone, 0.3)
+        }
+        guard !pushed, now - focusPushed > 0.3 else { return }
+        focusPushed = now
+        focus(on: source)
+    }
+    private var focusPushed = -100.0   // last time the controller in use moved its stick
+
     /// "Switch layers together" turned on or off: start from the layer in use now.
     func layersLinkChanged() {
+        for (s, base) in holdBase { layerIndexes[s] = prefs.layers.firstIndex { $0.id == base } ?? 0 }   // held layers end here
+        holds.removeAll(); holdBase.removeAll()
         let i = layerIndexes[prefs.linkLayers ? focus : "*"] ?? 0
         if prefs.linkLayers { layerIndexes["*"] = i }
         else { for k in [Prefs.proteusKey] + padKeys.values { layerIndexes[k] = i } }
+        layerShown()
         restick(now: CACurrentMediaTime())
     }
 
@@ -169,6 +194,8 @@ final class Engine {
 
     /// The layer in view changed (switched, or another controller was picked up).
     private func layerShown() {
+        releaseCommand()   // a ⌘Tab from the last layer or controller ends here
+        shown = (layer.id, layer.stick)
         holdTime = 0; remX = 0; remY = 0; remV = 0
         live.set(\.layerIndex, layerIndex); live.set(\.action, layer.stick); live.set(\.layerName, layer.name)
         if action != .pointer {
@@ -194,10 +221,34 @@ final class Engine {
 
     /// Keep the live state right after layers are edited in Settings.
     func layersEdited() {
-        for (k, i) in layerIndexes where i >= prefs.layers.count { layerIndexes[k] = 0 }
+        // Moved or deleted: each controller stays on the layer it was on.
+        let order = prefs.layers.map(\.id)
+        if order != layerOrder {
+            if !layerOrder.isEmpty {
+                for k in [Prefs.proteusKey, "*", focus] + padKeys.values where layerIndexes[k] == nil { layerIndexes[k] = 0 }
+                layerIndexes = layerIndexes.mapValues { i in
+                    layerOrder.indices.contains(i) ? order.firstIndex(of: layerOrder[i]) ?? 0 : 0
+                }
+            }
+            layerOrder = order
+        }
+        // The layer in use now does something else (or is another one): set the pointer lock
+        // and badge up for it. Not for other edits, like typing its name.
+        if shown?.id != layer.id || shown?.stick != layer.stick { layerShown() }
         live.set(\.layerIndex, layerIndex); live.set(\.action, layer.stick); live.set(\.layerName, layer.name)
         restick(now: CACurrentMediaTime())
         updateTicker()
+    }
+    /// Settings were reset or imported: pick all of it up at once.
+    func settingsReplaced(reset: Bool = false) {
+        layersEdited()
+        appChanged()
+        if reset { askedAboutGamepads = false }
+        syncGamepads()
+        updateFreeze()
+        updateBadge()
+        if live.gipOpen || padsInUse > 0 { prefs.addControllerDefaults() }   // or nothing would click
+        if reset { askAboutGamepads() }
     }
     /// True while the settings window is open, so the live preview moves in pointer mode too.
     var previewing = false { didSet { updateTicker() } }
@@ -210,7 +261,9 @@ final class Engine {
     private var heldEvents: [CGEvent] = []     // system copies waiting for a late Proteus report
     private var heldOutputButtons: [Int64] = [] // mouse buttons a remap is holding down (for drags)
     private var activeOutputs: [Held: Output] = [:] // what each held button did, so release matches press
-    private var lastClick = (button: Int64(-1), time: 0.0, count: Int64(0))
+    private var lastClick = (button: Int64(-1), time: 0.0, count: Int64(0), at: CGPoint.zero)
+    /// Buttons the app in front got itself (it was in "Turn off in these apps"): it gets their release too.
+    private var passedDown: Set<Trigger> = []
 
     // Detect: the next Proteus press is handed to this instead of doing anything.
     private var learner: ((Trigger) -> Void)?
@@ -282,10 +335,10 @@ final class Engine {
             live.set(\.hidOpen, true); live.set(\.tapOn, true)
             live.set(\.connected, true); live.set(\.heardInput, true); live.set(\.controllerActive, true)
             live.set(\.usbProducts, [proteusHIDProduct])
-            live.set(\.stick, CGPoint(x: 0.18, y: -0.72)); live.set(\.speed, 1240); live.set(\.boost, 1.6)
+            feed.set(\.stick, CGPoint(x: 0.18, y: -0.72)); feed.set(\.speed, 1240); feed.set(\.boost, 1.6)
             live.set(\.gamepads, [GamepadInfo(id: 1 << 62, name: "Pro Controller", battery: 2)])
             if UserDefaults.standard.bool(forKey: "demoSticks") {
-                live.set(\.sticks, [
+                feed.set(\.sticks, [
                     LiveStick(id: "proteus|L", controller: "Proteus", left: true, point: CGPoint(x: 0.1, y: -0.8), job: nil),
                     LiveStick(id: "pad:Pro Controller|L", controller: "Pro Controller", left: true, point: CGPoint(x: 0.5, y: 0.3), job: .pointer),
                     LiveStick(id: "pad:Pro Controller|R", controller: "Pro Controller", left: false, point: CGPoint(x: 0, y: 0.6), job: .scroll)])
@@ -323,12 +376,45 @@ final class Engine {
             manager = nil
             pointerDevices.removeAll()
             devices = 0
+            releaseHeld { !$0.trigger.isGIP }
         }
         if manager == nil, inputOK { openHID() }
         if tap == nil, axOK { installTap() }
         if let tap, axOK, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
         live.set(\.hidOpen, manager != nil)
         live.set(\.tapOn, tap != nil && axOK)
+        // Its display went to sleep or was unplugged, and the clock with it: start it on another.
+        if clock.running, CACurrentMediaTime() - lastTick > 1 { restartClock() }
+    }
+
+    private func restartClock() {
+        lastTick = CACurrentMediaTime()
+        clock.start()
+    }
+
+    /// Displays were added, removed or rearranged, or the Mac woke up.
+    func displaysChanged() {
+        if clock.running { restartClock() }
+        guard action != .pointer else { return }
+        let here = CGEvent(source: nil)?.location ?? anchor   // where we hold the pointer may be gone
+        anchor = Screens.clampToDisplays(here, from: here); anchorGuessed = false
+        updateBadge()
+    }
+
+    /// The Mac is going to sleep: let go of everything, as the dongle may not come back the same.
+    func willSleep() {
+        releaseHeld { _ in true }
+        releaseCommand()
+        motion.stop()
+    }
+
+    /// Let go of buttons whose release will never arrive (unplugged, permission gone, asleep).
+    private func releaseHeld(where match: (Held) -> Bool) {
+        let now = CACurrentMediaTime()
+        for (held, press) in presses where press.held && match(held) {
+            button(held.trigger, down: false, now: now, source: held.source)
+        }
+        rawX = 0; rawY = 0
     }
 
     private func openHID() {
@@ -344,7 +430,11 @@ final class Engine {
         IOHIDManagerRegisterDeviceRemovalCallback(m, { ctx, _, _, device in
             let engine = Unmanaged<Engine>.fromOpaque(ctx!).takeUnretainedValue()
             engine.pointerDevices.removeAll { $0 == device }
+            engine.releasePointer()   // our hold on its mouse died with it; updateFreeze() takes what's left
             engine.devices = max(0, engine.devices - 1)
+            // Controller mode's buttons share the Proteus's key but not this device.
+            engine.releaseHeld { !$0.trigger.isGIP }
+            engine.passedDown.removeAll()
         }, me)
         IOHIDManagerRegisterInputValueCallback(m, { ctx, _, _, value in
             Unmanaged<Engine>.fromOpaque(ctx!).takeUnretainedValue().hidValue(value)
@@ -381,7 +471,7 @@ final class Engine {
         let now = CACurrentMediaTime()
         if v != 0 {
             lastActivity = now
-            focus(on: Prefs.proteusKey)
+            if page == 0x01 { stickFocus(on: Prefs.proteusKey, now: now) }   // (a button takes focus itself)
             if badgeWaitsForProteus { badgeWaitsForProteus = false; pointerMovedAt = 0 }   // back on the Proteus
             if !live.heardInput { live.set(\.heardInput, true) }   // the controller is on
         }
@@ -457,7 +547,9 @@ final class Engine {
     func askAboutGamepads() {
         guard !holdGamepadQuestion, prefs.gamepadUse == .ask, !askedAboutGamepads, let pad = live.gamepads.last else { return }
         askedAboutGamepads = true
-        DispatchQueue.main.async { [weak self] in
+        // Not DispatchQueue.main.async: a modal alert inside that holds up the main queue, and
+        // with it all controller-mode input, so a pushed stick would run on until it's answered.
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
             guard let self, !self.holdGamepadQuestion, self.prefs.gamepadUse == .ask,
                   self.live.gamepads.contains(where: { $0.id == pad.id }) else { self?.askedAboutGamepads = false; return }
             self.prefs.gamepadUse = GamepadPrompt.ask(name: pad.name) ? .on : .off
@@ -488,7 +580,10 @@ final class Engine {
         live.set(\.gipAsleep, !open.isEmpty && open.allSatisfy { $0.linked == false })
         live.set(\.gipBattery, open.first { $0.linked == true && $0.batteryType != 0 }?.batteryLevel)
         live.set(\.gipError, open.isEmpty ? gipStatus.values.compactMap(\.error).first : nil)
-        if !open.isEmpty { prefs.addControllerDefaults() }
+        if !open.isEmpty {
+            prefs.addControllerDefaults()
+            UserDefaults.standard.set(true, forKey: "gipWorked")   // so Setup doesn't insist on Input Monitoring
+        }
     }
 
     /// Which controller an input id is, for settings: a gamepad by name, else the Proteus.
@@ -513,7 +608,8 @@ final class Engine {
             || [(state.leftX, state.leftY), (state.rightX, state.rightY)].contains { x, y in
                 hypot(Double(x), Double(y)) / 32767 > prefs.gipDeadZone }
         if let old, old != state, used {
-            focus(on: source)
+            if [(state.leftX, state.leftY), (state.rightX, state.rightY)].contains(where: { x, y in
+                hypot(Double(x), Double(y)) / 32767 > prefs.gipDeadZone }) { stickFocus(on: source, now: now) }
             if badgeWaitsForProteus { badgeWaitsForProteus = false; pointerMovedAt = 0 }
             if proteus {
                 lastActivity = now
@@ -579,6 +675,7 @@ final class Engine {
         guard dx != 0 || dy != 0, let here = CGEvent(source: nil)?.location else { return }
         pointerRem.x -= dx; pointerRem.y -= dy
         let to = Screens.clampToDisplays(CGPoint(x: here.x + dx, y: here.y + dy), from: here)
+        anchor = to; anchorGuessed = false   // we moved it, so this is where it's held now
         let held = heldOutputButtons.last
         let type: CGEventType = switch held {
         case nil: .mouseMoved
@@ -608,65 +705,90 @@ final class Engine {
         presses[me] = p
         if down { focus(on: source) }   // this controller's layer is the one in play now
         live.set(\.held, Set(presses.filter(\.value.held).map(\.key.trigger)))
-        if !down { PressBadge.shared.released(trigger) }
+        // Release undoes whatever the press did, even if the layer, the app in front or the
+        // settings changed in between.
+        if !down {
+            PressBadge.shared.released(trigger)
+            holdToStop?.cancel()
+            finishHeld(me, now: now)
+            return
+        }
 
-        if down, let learn = learner {
+        if let learn = learner {
             learner = nil; learnTimeout?.cancel(); live.set(\.learning, nil)
             report(trigger, "Detected", mapped: true, source: source)
             learn(trigger)
             return
         }
-        // Testing (Buttons → Try it): show what the press would do, and do nothing. A
-        // button held from before still lets go of what it was holding.
+        // Testing (Buttons → Try it): show what the press would do, and do nothing.
         if live.testing {
-            if down {
-                let (result, mapped) = describe(trigger, app: live.testingApp ?? live.frontApp, source: source)
-                report(trigger, result, mapped: mapped, source: source)
-            } else {
-                finishHeld(me, now: now)
-            }
+            let (result, mapped) = describe(trigger, app: live.testingApp ?? live.frontApp, source: source)
+            report(trigger, result, mapped: mapped, source: source)
+            // The way out for someone whose controller is their only mouse.
+            holdToStop?.cancel()
+            let stop = DispatchWorkItem { [weak self] in self?.setTesting(false) }
+            holdToStop = stop
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: stop)
             return
         }
         // An app in "Turn off in these apps" is in front: leave its buttons alone.
-        if aside {
-            if !down { finishHeld(me, now: now) }
-            return
-        }
+        if aside { return }
+
+        let (result, mapped) = describe(trigger, app: live.frontApp, source: source)
+        report(trigger, result, mapped: mapped, source: source)
         if prefs.isModeButton(trigger) {
-            if down { report(trigger, describe(trigger, app: live.frontApp, source: source).0, mapped: true, source: source) }
-            if prefs.behavior == .hold {   // next layer only while held
-                if down { returnLayers[slot(source)] = layerIndex(of: source); nextLayer(source: source) }
-                else { setLayer(returnLayers.removeValue(forKey: slot(source)) ?? 0, source: source) }
-            } else if down {
-                nextLayer(source: source)
+            let next = nextLayerIndex(of: source)
+            if prefs.behavior == .hold, prefs.layers.indices.contains(next) {   // next layer only while held
+                activeOutputs[me] = Output(kind: .layer, layer: prefs.layers[next].id, momentary: true)
+                holdLayer(next, by: me)
+            } else {
+                setLayer(next, source: source)
             }
             return
         }
-        // Release does whatever the press did, even if the layer changed in between.
-        let out: Output?
-        if down {
-            out = remap(trigger, app: live.frontApp, source: source)
-            activeOutputs[me] = out
-        } else {
-            out = activeOutputs.removeValue(forKey: me)
-        }
-        if down {
-            let (result, mapped) = describe(trigger, app: live.frontApp, source: source)
-            report(trigger, result, mapped: mapped, source: source)
-        }
-        guard let out else { return }
-        if down { Stats.shared.add(.buttonPresses) }
+        guard let out = remap(trigger, app: live.frontApp, source: source) else { return }
+        activeOutputs[me] = out
+        Stats.shared.add(.buttonPresses)
         if out.kind == .layer {
             guard let target = prefs.layers.firstIndex(where: { $0.id == out.layer }) else { return }
-            if out.momentary {
-                if down { returnLayers[slot(source)] = layerIndex(of: source); setLayer(target, source: source) }
-                else { setLayer(returnLayers.removeValue(forKey: slot(source)) ?? 0, source: source) }
-            } else if down {
-                setLayer(target, source: source)
-            }
+            if out.momentary { holdLayer(target, by: me) } else { setLayer(target, source: source) }
         } else {
-            post(out, down: down, now: now)
+            post(out, down: true, now: now)
         }
+    }
+
+    /// A layer for as long as a button is held.
+    private func holdLayer(_ index: Int, by held: Held) {
+        let s = slot(held.source)
+        if holds[s] == nil { holdBase[s] = layer(of: held.source).id }
+        holds[s, default: []].append((held, prefs.layers[index].id))
+        setLayer(index, source: held.source)
+    }
+
+    /// Let go of it: back to the layer another button still holds, or the one from before.
+    private func endHold(_ held: Held) {
+        guard let (s, list) = holds.first(where: { $0.value.contains { $0.held == held } }),
+              let i = list.firstIndex(where: { $0.held == held }) else { return }
+        var rest = list
+        rest.remove(at: i)
+        holds[s] = rest.isEmpty ? nil : rest
+        if !rest.isEmpty, i < rest.count { return }   // a newer one is still held: its layer stays
+        let back = rest.last?.layer ?? holdBase.removeValue(forKey: s)
+        setLayer(prefs.layers.firstIndex { $0.id == back } ?? 0, source: held.source)
+    }
+
+    private var testTimeout: DispatchWorkItem?, holdToStop: DispatchWorkItem?
+    static let testingLasts = 60.0   // seconds
+    /// Testing (Buttons → Try it). While it's on no button clicks, so it always ends by
+    /// itself: someone with only the controller can't press Stop.
+    func setTesting(_ on: Bool) {
+        testTimeout?.cancel(); testTimeout = nil
+        holdToStop?.cancel(); holdToStop = nil
+        live.set(\.testing, on)
+        guard on else { return }
+        let end = DispatchWorkItem { [weak self] in self?.setTesting(false) }
+        testTimeout = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.testingLasts, execute: end)
     }
 
     /// What a press does in the current layer, in words.
@@ -684,17 +806,17 @@ final class Engine {
     }
 
     private var pressCount = 0
-    /// Show a press and what it did on the Buttons page.
     /// A button let go: undo whatever its press did, even if the layer or app changed since.
     private func finishHeld(_ held: Held, now: Double) {
         guard let out = activeOutputs.removeValue(forKey: held) else { return }
         if out.kind == .layer {
-            if out.momentary { setLayer(returnLayers.removeValue(forKey: slot(held.source)) ?? 0, source: held.source) }
+            if out.momentary { endHold(held) }
         } else {
             post(out, down: false, now: now)
         }
     }
 
+    /// Show a press and what it did on the Buttons page.
     private func report(_ trigger: Trigger, _ result: String, mapped: Bool, source: String) {
         pressCount += 1
         live.set(\.lastPress, LastPress(trigger: trigger, source: source, result: result, mapped: mapped, seq: pressCount))
@@ -729,13 +851,14 @@ final class Engine {
             // push of the stick has nudged it for an instant before being put back.
             let locked = action != .pointer && prefs.lockPointer && warping
             if locked { holdPointer() }
-            event = CGEvent(mouseEventSource: nil, mouseType: type,
-                            mouseCursorPosition: locked ? anchor : CGEvent(source: nil)?.location ?? .zero,
+            let at = locked ? anchor : CGEvent(source: nil)?.location ?? .zero
+            event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at,
                             mouseButton: CGMouseButton(rawValue: UInt32(b)) ?? .center)
             event?.setIntegerValueField(.mouseEventButtonNumber, value: b)
-            if down {   // two quick presses make a double-click
+            if down {   // two quick presses in one spot (give or take a wobble) make a double-click
                 let again = lastClick.button == b && now - lastClick.time < NSEvent.doubleClickInterval
-                lastClick = (b, now, again ? lastClick.count + 1 : 1)
+                    && hypot(at.x - lastClick.at.x, at.y - lastClick.at.y) < 10
+                lastClick = (b, now, again ? lastClick.count + 1 : 1, at)
                 heldOutputButtons.append(b)
             } else {
                 heldOutputButtons.removeAll { $0 == b }
@@ -778,9 +901,11 @@ final class Engine {
             lastTick = CACurrentMediaTime()
             clock.start()
         } else {
+            // Only the clock lets go of ⌘ and winds a scroll down, so finish both first.
+            releaseCommand()
+            motion.stop()
             clock.stop()
-            live.set(\.stick, .zero); live.set(\.speed, 0); live.set(\.boost, 1)
-            if !demo { live.set(\.sticks, []) }
+            if !demo { feed.set(\.stick, .zero); feed.set(\.speed, 0); feed.set(\.boost, 1); feed.set(\.sticks, []) }
         }
     }
 
@@ -839,7 +964,7 @@ final class Engine {
             if useGIP, !aside, gipTilt > prefs.gipDeadZone { movePointer(nx, ny, dt: dt) }
             // Nothing left to do in a pointer layer once the sticks are centered.
             if !previewing, aside || max(gipTilt, gipPTilt) <= prefs.gipDeadZone { updateTicker(); return }
-        } else if action == .pointer, !previewing, now - gipPushed > 2 {
+        } else if action == .pointer, !previewing, now - gipPushed > 2, motion.isIdle {
             updateTicker(); return   // a stick's own scrolling has had time to settle
         }
 
@@ -916,10 +1041,10 @@ final class Engine {
     }
 
     private func publishPreview(_ now: Double, _ nx: Double, _ ny: Double, _ speed: Double, _ boost: Double) {
-        guard previewing, !demo, now - lastPublish > 1.0 / 30 else { return }
+        guard previewing, live.pane == Pane.overview.rawValue, !demo, now - lastPublish > 1.0 / 30 else { return }
         lastPublish = now
-        live.set(\.stick, CGPoint(x: nx, y: ny)); live.set(\.speed, speed); live.set(\.boost, boost)
-        live.set(\.sticks, liveSticks())
+        feed.set(\.stick, CGPoint(x: nx, y: ny)); feed.set(\.speed, speed); feed.set(\.boost, boost)
+        feed.set(\.sticks, liveSticks())
     }
 
     /// Controller mode: each stick in use, raw, for the Overview. Two dongles (or two
@@ -1021,6 +1146,10 @@ final class Engine {
 
     /// Let go of everything (on quit).
     func releaseAll() {
+        // First what buttons are holding down: once we've quit, nothing else will release it.
+        onLayerChange = nil   // (without announcing a layer on the way out)
+        for (held, _) in activeOutputs { finishHeld(held, now: CACurrentMediaTime()) }
+        motion.stop()
         gip.stop()   // and leave the dongle unconfigured, as we found it
         pads.stop()
         releaseCommand()
@@ -1124,12 +1253,19 @@ final class Engine {
             // any time (so an unmapped key never slips through after a pause). Another
             // keyboard or mouse: not ours, so it goes straight through without waiting.
             let sender = EventSender.isProteus(event)
+            let isUp = [.keyUp, .leftMouseUp, .rightMouseUp, .otherMouseUp].contains(type)
+            // An app got this press itself, so it gets the release, even if another app is in
+            // front by now (a click on another window does that).
+            if sender == true, isUp, let trigger, passedDown.remove(trigger) != nil { return pass }
             if sender == true, let trigger, claims(trigger, sure: true) { return nil }
             if sender == false, heldEvents.isEmpty { return pass }
             let claimed = trigger.map { claims($0) } ?? false
             // Keep order: while a key is held back, hold back the keys after it too.
             let mustQueue = !heldEvents.isEmpty && (type == .keyDown || type == .keyUp)
-            guard claimed || mustQueue else { return pass }
+            guard claimed || mustQueue else {
+                if sender == true, !isUp, let trigger { passedDown.insert(trigger) }
+                return pass
+            }
             if claimed, let trigger, isProteus(trigger, type, now) { return nil }
             // The system's copy can arrive a moment before the Proteus's own report.
             // Hold it briefly: if the report shows up it was the Proteus, otherwise replay it.

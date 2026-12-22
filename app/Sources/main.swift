@@ -21,7 +21,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+        if UserDefaults.standard.bool(forKey: "demo") { start() } else { takeOver() }
+    }
 
+    /// Two copies at once would both act on every press: ask older ones to quit, and start
+    /// once they have (they let go of held buttons and the dongle on the way out).
+    private func takeOver(tries: Int = 0) {
+        let me = NSRunningApplication.current
+        let age = { (a: NSRunningApplication) in (a.launchDate ?? .distantPast, a.processIdentifier) }
+        let older = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.gourneau.ProteusMac")
+            .filter { $0.processIdentifier != me.processIdentifier && !$0.isTerminated && age($0) < age(me) }
+        guard !older.isEmpty else { start(); return }
+        if tries == 0 { older.forEach { $0.terminate() } }
+        guard tries < 100 else {
+            let a = NSAlert()
+            a.messageText = "Proteus Mac is already running"
+            a.informativeText = "The other copy didn't quit, so this one will. Quit it from its menu bar icon, then open this one again."
+            NSApp.activate()
+            a.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.takeOver(tries: tries + 1) }
+    }
+
+    private func start() {
         engine.onLayerChange = { layer, controller in Feedback.layerChanged(layer, controller: controller) }
         engine.layersEdited()
         live.objectWillChange
@@ -43,9 +67,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // Displays come and go (and get rearranged); keep our windows on a screen.
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
+            self?.engine.displaysChanged()
             for w in [self?.settingsWindow, self?.setupWindow].compactMap({ $0 }) where w.isVisible {
                 Screens.keepOnScreen(w)
             }
+        }
+
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.engine.willSleep() }
+        for woke in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            workspace.addObserver(forName: woke, object: nil, queue: .main) { [weak self] _ in self?.engine.displaysChanged() }
         }
 
         // `--args -updateSelfTest YES` runs check → download → install, for testing the updater.
@@ -94,15 +125,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // A controller-mode dongle needs no Input Monitoring. Its session may not be open
         // yet at launch, so go by what's plugged in.
         let usb = live.usbProducts
-        let controllerModeOnly = usb.contains(proteusGIPProduct) && !usb.contains(proteusHIDProduct)
+        // With no dongle plugged in, by whether it has worked without it before.
+        let noInputNeeded = !usb.contains(proteusHIDProduct)
+            && (usb.contains(proteusGIPProduct) || UserDefaults.standard.bool(forKey: "gipWorked") || Prefs.shared.gamepadUse == .on)
         // Setup opens the first time, and whenever a permission is missing.
         let demo = UserDefaults.standard.bool(forKey: "demo")
         let firstTime = !demo && !UserDefaults.standard.bool(forKey: "setupSeen")
-        if (!live.inputMonitoring && !controllerModeOnly) || !live.accessibility || firstTime
+        if (!live.inputMonitoring && !noInputNeeded) || !live.accessibility || firstTime
             || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
         if !demo { UserDefaults.standard.set(true, forKey: "setupSeen") }
         permissions = (live.inputMonitoring, live.accessibility)
     }
+
+    func applicationDidResignActive(_ note: Notification) { engine.cancelLearning() }
 
     func applicationWillTerminate(_ note: Notification) {
         Stats.shared.flush()
@@ -138,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func updateIcon() {
-        let state = (action: live.action, ready: live.ready && live.connected && live.standingAside == nil, asleep: live.ready && live.controllerAsleep)
+        let state = (action: live.action, ready: live.ready && (live.connected || live.padsInUse) && live.standingAside == nil, asleep: live.ready && live.controllerAsleep)
         guard shownIcon == nil || shownIcon! != state else { return }
         shownIcon = state
         statusItem.button?.image = state.asleep ? MenuIcon.asleep() : MenuIcon.image(action: state.action, ready: state.ready)
@@ -150,10 +185,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let status = !live.ready ? "Needs setup"
-            : !live.connected ? "Proteus not connected"
+            : !live.connected && !live.padsInUse ? "Proteus not connected"
             : live.controllerAsleep ? "Proteus asleep · press the power button"
             : live.testing ? "Testing buttons · they only show what they'd do"
             : live.standingAside != nil ? "Off in \(Apps.name(live.standingAside!)) · Settings → Buttons"
+            : !live.connected ? "\(live.gamepads.last?.name ?? "Gamepad") connected"
             : "Proteus connected" + (live.modeName.map { " · \($0)" } ?? "")
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
         menu.addItem(.separator())
@@ -218,6 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.contentMinSize = NSSize(width: 600, height: 480)
             setupWindow = w
         }
+        else if !setupWindow!.isVisible { live.setupPage = 0 }   // opened again: start with the permissions
         engine.holdGamepadQuestion = true
         present(setupWindow!)
     }
@@ -251,7 +288,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func windowWillClose(_ note: Notification) {
         let closing = note.object as? NSWindow
-        if closing === settingsWindow { engine.previewing = false }
+        if closing === settingsWindow {
+            // The window is kept, so its pages don't know they're gone.
+            engine.previewing = false
+            engine.setTesting(false)
+            engine.cancelLearning()
+        }
         if closing === setupWindow {
             // Setup's own gamepad choice wasn't answered: ask now that it's out of the way.
             engine.holdGamepadQuestion = false
@@ -264,11 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// Input Monitoring takes effect only after the app restarts.
     static func relaunch() {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "sleep 0.7; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
-        try? p.run()
-        NSApp.terminate(nil)
+        Updater.relaunch(Bundle.main.bundleURL)
     }
 }
 

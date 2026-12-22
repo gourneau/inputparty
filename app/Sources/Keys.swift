@@ -17,9 +17,9 @@ enum Keys {
 
     static func post(_ code: CGKeyCode, down: Bool, flags: CGEventFlags) {
         guard let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return }
-        var f = flags
-        if (left...up).contains(code) { f.insert([.maskSecondaryFn, .maskNumericPad]) }   // like real arrow keys
-        e.flags = f
+        // Keep what the key itself carries on a real keyboard: Fn on arrows, F keys, Home and
+        // so on. Shortcuts like Show Desktop (F11) only match with it.
+        e.flags = flags.union(e.flags.intersection([.maskSecondaryFn, .maskNumericPad]))
         e.setIntegerValueField(.eventSourceUserData, value: proteusEventMarker)
         e.post(tap: .cghidEventTap)
     }

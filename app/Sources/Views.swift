@@ -62,6 +62,7 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .frame(width: 200)
             .background(SidebarMaterial().ignoresSafeArea())
+            .onChange(of: live.pane) { Engine.shared.cancelLearning() }   // its Detect button is gone
             Divider().ignoresSafeArea()
             NavigationStack {
                 Group {
@@ -103,7 +104,7 @@ struct SidebarMaterial: NSViewRepresentable {
 /// Status in one line, shared by the panes and the menu.
 func statusText(_ live: Live) -> (String, Color) {
     if !live.ready { return ("Needs setup", .orange) }
-    if !live.connected { return ("Proteus not connected", .secondary) }
+    if !live.connected && !live.padsInUse { return ("Proteus not connected", .secondary) }
     if live.controllerAsleep { return ("Proteus asleep", .secondary) }
     if live.testing { return ("Testing buttons", .orange) }
     if let app = live.standingAside { return ("Off in \(Apps.name(app))", .secondary) }
@@ -115,54 +116,6 @@ struct OverviewPane: View {
     @ObservedObject var live = Live.shared
     @ObservedObject var prefs = Prefs.shared
     var openSetup: () -> Void
-
-    /// The stick (HID mode), or every stick of the controllers in use (controller mode),
-    /// each labelled with its side, what it does, and, with several controllers, whose it is.
-    @ViewBuilder private var stickPreviews: some View {
-        if live.sticks.isEmpty {
-            StickPreview(point: live.stick, deadZone: prefs.deadZone,
-                         threshold: prefs.boost ? prefs.boostThreshold : nil,
-                         active: live.action != .pointer, size: 150)
-        } else {
-            let several = Set(live.sticks.map(\.controller)).count > 1
-            let size: CGFloat = live.sticks.count == 1 ? 150 : live.sticks.count == 2 ? 120 : 96
-            HStack(alignment: .top, spacing: 20) {
-                ForEach(live.sticks) { s in
-                    let job = s.job ?? live.action
-                    let pair = live.sticks.contains { $0.controller == s.controller && $0.left != s.left }
-                    VStack(spacing: 6) {
-                        StickPreview(point: s.point, deadZone: prefs.gipDeadZone,
-                                     threshold: job != .pointer && prefs.boost ? prefs.boostThreshold : nil,
-                                     active: job != .pointer, size: size)
-                        Text(several ? s.controller : (pair ? (s.left ? "Left Stick" : "Right Stick") : "Stick"))
-                            .font(.caption.weight(.medium)).lineLimit(1)
-                        Text((several && pair ? (s.left ? "Left · " : "Right · ") : "") + job.short)
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    .frame(width: max(size, 96))
-                }
-            }
-        }
-    }
-
-    private var stickMetrics: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if live.action == .appSwitcher || live.action == .spaces {
-                Metric(title: "Stick", value: "Flick", unit: "to step")
-            } else if live.action == .volume {
-                Metric(title: "Volume speed", value: String(format: "%.0f", live.speed), unit: "%/s")
-            } else {
-                Metric(title: "Scroll speed", value: "\(Int(live.speed))", unit: "px/s")
-            }
-            Metric(title: "Hold boost", value: String(format: "%.1f", live.boost), unit: "×")
-            Text(live.connected || !live.sticks.isEmpty
-                 ? "Push a stick to see how it responds. In a scroll layer the page moves too."
-                 : "Plug in the wireless dongle to see the stick here.")
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(minWidth: 0, maxWidth: 260, alignment: .leading)
-    }
 
     var body: some View {
         let (status, color) = statusText(live)
@@ -189,15 +142,7 @@ struct OverviewPane: View {
 
                 ConnectionCard(openSetup: openSetup)
 
-                // One stick, or a row of them when controllers are in use (each labelled).
-                let sticks = ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 32) { stickPreviews; stickMetrics }
-                    VStack(spacing: 24) { stickPreviews; stickMetrics }
-                }
-                sticks
-                .padding(24)
-                .frame(minWidth: 0, maxWidth: .infinity)
-                .background(.fill.quinary, in: .rect(cornerRadius: 24))
+                StickCard()
 
                 GlassEffectContainer(spacing: 12) {
                     HStack(spacing: 12) {
@@ -220,6 +165,72 @@ struct OverviewPane: View {
             .padding(32)
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// The live stick preview. A view of its own, so the rest of the page doesn't redraw with it.
+struct StickCard: View {
+    @ObservedObject var live = Live.shared
+    @ObservedObject var feed = StickFeed.shared
+    @ObservedObject var prefs = Prefs.shared
+
+    var body: some View {
+        // One stick, or a row of them when controllers are in use (each labelled).
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 32) { stickPreviews; stickMetrics }
+            VStack(spacing: 24) { stickPreviews; stickMetrics }
+        }
+        .padding(24)
+        .frame(minWidth: 0, maxWidth: .infinity)
+        .background(.fill.quinary, in: .rect(cornerRadius: 24))
+    }
+
+    /// The stick (HID mode), or every stick of the controllers in use (controller mode),
+    /// each labelled with its side, what it does, and, with several controllers, whose it is.
+    @ViewBuilder private var stickPreviews: some View {
+        if feed.sticks.isEmpty {
+            StickPreview(point: feed.stick, deadZone: prefs.deadZone,
+                         threshold: prefs.boost ? prefs.boostThreshold : nil,
+                         active: live.action != .pointer, size: 150)
+        } else {
+            let several = Set(feed.sticks.map(\.controller)).count > 1
+            let size: CGFloat = feed.sticks.count == 1 ? 150 : feed.sticks.count == 2 ? 120 : 96
+            HStack(alignment: .top, spacing: 20) {
+                ForEach(feed.sticks) { s in
+                    let job = s.job ?? live.action
+                    let pair = feed.sticks.contains { $0.controller == s.controller && $0.left != s.left }
+                    VStack(spacing: 6) {
+                        StickPreview(point: s.point, deadZone: prefs.gipDeadZone,
+                                     threshold: job != .pointer && prefs.boost ? prefs.boostThreshold : nil,
+                                     active: job != .pointer, size: size)
+                        Text(several ? s.controller : (pair ? (s.left ? "Left Stick" : "Right Stick") : "Stick"))
+                            .font(.caption.weight(.medium)).lineLimit(1)
+                        Text((several && pair ? (s.left ? "Left · " : "Right · ") : "") + job.short)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .frame(width: max(size, 96))
+                }
+            }
+        }
+    }
+
+    private var stickMetrics: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if live.action == .appSwitcher || live.action == .spaces {
+                Metric(title: "Stick", value: "Flick", unit: "to step")
+            } else if live.action == .volume {
+                Metric(title: "Volume speed", value: String(format: "%.0f", feed.speed), unit: "%/s")
+            } else {
+                Metric(title: "Scroll speed", value: "\(Int(feed.speed))", unit: "px/s")
+            }
+            Metric(title: "Hold boost", value: String(format: "%.1f", feed.boost), unit: "×")
+            Text(live.connected || !feed.sticks.isEmpty
+                 ? "Push a stick to see how it responds. In a scroll layer the page moves too."
+                 : "Plug in the wireless dongle to see the stick here.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(minWidth: 0, maxWidth: 260, alignment: .leading)
     }
 }
 
@@ -379,11 +390,15 @@ enum SettingsFile {
         panel.allowedContentTypes = [.json]
         panel.message = "Choose a Proteus Mac settings file. It replaces your current setup."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard let data = try? Data(contentsOf: url), Prefs.shared.importData(data) else {
+        guard let data = try? Data(contentsOf: url), let skipped = Prefs.shared.importData(data) else {
             alert("That isn't a Proteus Mac settings file.", "Export one from Settings → General.")
             return
         }
-        Engine.shared.layersEdited()
+        Engine.shared.settingsReplaced()
+        if skipped > 0 {
+            alert("Imported, except for \(skipped == 1 ? "one thing" : "\(skipped) things") Proteus Mac couldn't read.",
+                  "The file may be from a newer version, or have been edited. Check your layers and remaps.")
+        }
     }
 
     static func confirmReset() {
@@ -395,7 +410,7 @@ enum SettingsFile {
         a.buttons.first?.hasDestructiveAction = true
         guard a.runModal() == .alertFirstButtonReturn else { return }
         Prefs.shared.resetToFactory()
-        Engine.shared.layersEdited()
+        Engine.shared.settingsReplaced(reset: true)
     }
 
     private static func alert(_ title: String, _ detail: String) {
@@ -604,14 +619,14 @@ struct ScrollingPane: View {
                     }
                 }
             }
-            if live.gipOpen || live.usbProducts.contains(proteusGIPProduct) {
+            if live.gipOpen || live.usbProducts.contains(proteusGIPProduct) || live.padsInUse {
                 Section {
                     SliderRow(title: "Pointer speed at full tilt", value: $prefs.gipPointerSpeed, range: 150...4000) { "\(Int($0)) px/s" }
                     SliderRow(title: "Stick dead zone", value: $prefs.gipDeadZone, range: 0.03...0.35) { "\(Int(($0 * 100).rounded()))%" }
                 } header: {
-                    Text("Controller (Xbox) mode")
+                    Text("Controller mode and gamepads")
                 } footer: {
-                    Text("With the dongle in controller mode, Proteus Mac moves the pointer itself in pointer layers: the further you push, the faster it goes. The dead zone keeps a stick that rests slightly off center from drifting; it also applies to scrolling.")
+                    Text("With the dongle in controller (Xbox) mode, and with other gamepads, Proteus Mac moves the pointer itself in pointer layers: the further you push, the faster it goes. The dead zone keeps a stick that rests slightly off center from drifting; it also applies to scrolling.")
                 }
             }
         }
@@ -645,11 +660,23 @@ struct LayersPane: View {
 
     /// Show the controller (Xbox) mode button once that mode has been seen, or it's been changed.
     private var showGIP: Bool {
-        live.gipOpen || live.usbProducts.contains(proteusGIPProduct) || prefs.gipTrigger != .gipStickClick
+        live.gipOpen || live.usbProducts.contains(proteusGIPProduct) || live.padsInUse || prefs.gipTrigger != .gipStickClick
     }
 
     private func setModeButton(_ t: Trigger) {
-        if t.isGIP { prefs.gipTrigger = t } else { prefs.trigger = t }
+        let set = { if t.isGIP { prefs.gipTrigger = t } else { prefs.trigger = t } }
+        // Pressing A to click Cancel lands here too, and would take away the only click.
+        let clicks = t == Trigger(page: 0x09, usage: 1)
+            || prefs.remaps.contains { $0.from == t && $0.to.kind == .mouse && $0.to.button == 1 }
+        guard clicks, !prefs.isModeButton(t) else { set(); return }
+        RunLoop.main.perform(inModes: [.common]) {   // (see Engine.askAboutGamepads: not main.async)
+            let a = NSAlert()
+            a.messageText = "Use \(t.name) to switch layers?"
+            a.informativeText = "It's your left click now. As the mode button it won't click any more, so make sure you have another way to click."
+            a.addButton(withTitle: "Keep It as Click")
+            a.addButton(withTitle: "Use as Mode Button")
+            if a.runModal() == .alertSecondButtonReturn { set() }
+        }
     }
 
     var body: some View {
@@ -694,7 +721,7 @@ struct LayersPane: View {
                 }
                 if showGIP {
                     LabeledContent("Button (controller mode)") {
-                        DetectButton(id: Prefs.gipModeButtonID, current: prefs.gipTrigger) { setModeButton($0) }
+                        DetectButton(id: Prefs.gipModeButtonID, current: prefs.gipTrigger, what: "switching layers in controller mode") { setModeButton($0) }
                     }
                 }
                 Picker("Pressing it", selection: $prefs.behavior) {
@@ -746,17 +773,26 @@ struct LayerRow: View {
             VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Text("\(index + 1)")
-                    .font(.system(.callout, design: .rounded).weight(.semibold))
+                    .font(.system(.callout, design: .rounded).weight(current ? .heavy : .semibold))
                     .frame(width: 24, height: 24)
+                    .overlay(alignment: .bottomTrailing) {   // in use: a check too, not just the colour
+                        if current {
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 11, weight: .bold))
+                                .symbolRenderingMode(.palette).foregroundStyle(.white, .green)
+                                .offset(x: 5, y: 4)
+                        }
+                    }
+                    .help(current ? "In use now" : "")
                     .background(current ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.fill.secondary), in: .circle)
                     .foregroundStyle(current ? .white : .primary)
+                    .accessibilityLabel("Layer \(index + 1)\(current ? ", in use" : "")")
                 TextField("Layer name", text: layer.name, prompt: Text("Name"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.leading)
                     .frame(width: 150)
                     .focusEffectDisabled()
-                Picker("", selection: layer.stick) {
+                Picker("What the stick does in \(prefs.layers[index].name)", selection: layer.stick) {
                     ForEach(StickAction.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }
                 .labelsHidden()
@@ -764,14 +800,16 @@ struct LayerRow: View {
                 Spacer()
                 Button { move(-1) } label: { Image(systemName: "chevron.up") }
                     .buttonStyle(.borderless).disabled(index == 0).help("Move up")
+                    .accessibilityLabel("Move \(prefs.layers[index].name) up")
                 Button { move(1) } label: { Image(systemName: "chevron.down") }
                     .buttonStyle(.borderless).disabled(index == prefs.layers.count - 1).help("Move down")
-                Button(role: .destructive) {
-                    let id = prefs.layers[index].id
-                    prefs.layers.remove(at: index)
-                    prefs.remaps.removeAll { $0.layer == id }
-                } label: { Image(systemName: "minus.circle.fill") }
+                    .accessibilityLabel("Move \(prefs.layers[index].name) down")
+                Button(role: .destructive) { remove(prefs.layers[index]) } label: {
+                    Image(systemName: "minus.circle.fill").padding(4).contentShape(.rect)
+                }
                     .buttonStyle(.borderless).disabled(prefs.layers.count <= 1).help("Remove this layer")
+                    .accessibilityLabel("Remove the \(prefs.layers[index].name) layer")
+                    .padding(.leading, 8)   // away from Move down
             }
             if let help = prefs.layers[index].stick.help {
                 Text(help).font(.caption).foregroundStyle(.secondary)
@@ -790,6 +828,23 @@ struct LayerRow: View {
             .padding(.leading, 34)
             }
         }
+    }
+
+    /// Remove a layer, its own remaps, and the buttons that went to it (they'd do nothing).
+    private func remove(_ layer: Layer) {
+        let goes = { (r: Remap) in r.layer == layer.id || (r.to.kind == .layer && r.to.layer == layer.id) }
+        let count = prefs.remaps.filter(goes).count
+        if count > 0 {
+            let a = NSAlert()
+            a.messageText = "Remove the “\(layer.name)” layer?"
+            a.informativeText = "\(count == 1 ? "One button remap goes" : "\(count) button remaps go") with it. This can't be undone."
+            a.addButton(withTitle: "Remove").hasDestructiveAction = true
+            a.addButton(withTitle: "Cancel")
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+        }
+        guard prefs.layers.count > 1 else { return }
+        prefs.layers.removeAll { $0.id == layer.id }
+        prefs.remaps.removeAll(where: goes)
     }
 
     func move(_ by: Int) {
@@ -812,12 +867,12 @@ struct LayerButton: View {
     var body: some View {
         HStack(spacing: 8) {
             Text("Own button").foregroundStyle(.secondary).fixedSize()
-            DetectButton(id: layer.id, current: index.flatMap { prefs.remaps[$0].from }, labelWidth: 96) { trigger in
+            DetectButton(id: layer.id, current: index.flatMap { prefs.remaps[$0].from }, what: "the \(layer.name) layer", labelWidth: 96) { trigger in
                 if let i = index { prefs.remaps[i].from = trigger }
                 else { prefs.remaps.append(Remap(from: trigger, to: Output(kind: .layer, layer: layer.id, momentary: true))) }
             }
             // Always laid out the same, so nothing jumps when a button is set.
-            Picker("", selection: Binding(
+            Picker("How \(layer.name)'s own button works", selection: Binding(
                 get: { index.map { prefs.remaps[$0].to.momentary } ?? true },
                 set: { v in if let i = index { prefs.remaps[i].to.momentary = v } })) {
                 Text("While held").tag(true)
@@ -829,6 +884,7 @@ struct LayerButton: View {
             .disabled(index == nil)
             Button { if let i = index { prefs.remaps.remove(at: i) } } label: { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.borderless).help("Remove this button")
+                .accessibilityLabel("Remove \(layer.name)'s own button")
                 .opacity(index == nil ? 0 : 1)
                 .disabled(index == nil)
         }
@@ -839,6 +895,7 @@ struct LayerButton: View {
 struct DetectButton: View {
     let id: UUID
     let current: Trigger?
+    var what = "switching layers"   // what it's for, for VoiceOver
     var labelWidth: CGFloat = 120
     let onDetect: (Trigger) -> Void
     @ObservedObject var live = Live.shared
@@ -856,8 +913,9 @@ struct DetectButton: View {
                 Text(waiting ? "Cancel" : "Detect…").frame(width: 58)
             }
             .buttonStyle(.glass)
-            .disabled(!live.ready || !live.connected)
-            .help(live.connected ? "Then press the button on the Proteus" : "Connect the Proteus first")
+            .disabled(!live.canDetect)
+            .help(live.canDetect ? "Then press the button on the controller" : "Connect a controller first")
+            .accessibilityLabel(waiting ? "Cancel" : "Detect button for \(what), now \(current?.name ?? "not set")")
         }
     }
 }
@@ -871,24 +929,22 @@ struct ButtonsPane: View {
     @State private var pickedApps: [String] = []   // chosen in the app menu, maybe with no remaps yet
     @State private var tipsOpen = false
 
-    private var canDetect: Bool { live.ready && (live.connected || !live.gamepads.isEmpty) }
-
     var body: some View {
         Form {
             Section {
                 LivePress()
                 HStack(spacing: 12) {
                     Text(live.testing
-                         ? "Testing: Proteus buttons only show what they'd do\(appScope.map { " in " + Apps.name($0) } ?? ""). Nothing clicks, types or switches layers."
+                         ? "Testing: Proteus buttons only show what they'd do\(appScope.map { " in " + Apps.name($0) } ?? ""). Nothing clicks, types or switches layers. To stop, hold any button for 2 seconds, or wait a minute."
                          : "Test safely: buttons show what they'd do here, without doing it.")
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     if live.testing {
-                        Button("Stop Testing") { live.testing = false }
+                        Button("Stop Testing") { Engine.shared.setTesting(false) }
                             .buttonStyle(.glassProminent).tint(.orange)
                     } else {
-                        Button("Start Testing") { live.testing = true }
+                        Button("Start Testing") { Engine.shared.setTesting(true) }
                             .buttonStyle(.glass)
                     }
                 }
@@ -975,10 +1031,10 @@ struct ButtonsPane: View {
         .formStyle(.grouped)
         // Testing only lasts while you're here: leaving the page, closing Settings or
         // switching to another app turns it off, so the buttons are never left dead.
-        .onDisappear { live.testing = false; live.testingApp = nil }
+        .onDisappear { Engine.shared.setTesting(false); live.testingApp = nil }
         .onChange(of: appScope, initial: true) { live.testingApp = appScope }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            live.testing = false
+            Engine.shared.setTesting(false)
         }
         .onChange(of: prefs.layers) {   // the layer being shown was deleted
             if let scope, !prefs.layers.contains(where: { $0.id == scope }) { self.scope = nil }
@@ -1087,7 +1143,7 @@ struct ButtonsPane: View {
     private func add() {
         let new = Remap(layer: scope, app: appScope, controller: controllerScope)
         prefs.remaps.append(new)
-        guard canDetect else { return }
+        guard live.canDetect else { return }
         Engine.shared.learn(id: new.id) { trigger in
             if let i = prefs.remaps.firstIndex(where: { $0.id == new.id }) { prefs.remaps[i].from = trigger }
         }
@@ -1259,7 +1315,7 @@ struct RemapRow: View {
                 .help("Choose the key and modifiers by hand")
                 .popover(isPresented: $keyOptions, arrowEdge: .bottom) { keyOptionsPopover }
             case .layer:
-                Picker("", selection: $remap.to.momentary) {
+                Picker("Switch, or while held", selection: $remap.to.momentary) {
                     Text("Switch").tag(false)
                     Text("While held").tag(true)
                 }
@@ -1318,16 +1374,17 @@ struct RemapRow: View {
     private func startRecording() {
         stopRecording()
         Engine.shared.cancelLearning()
-        remap.to.kind = .key
         recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let f0 = event.modifierFlags.intersection([.command, .option, .control, .shift])
             if event.keyCode == 53, f0.isEmpty { stopRecording(); return nil }   // bare Escape cancels
             guard let usage = Trigger.usageForKeyCode[Int64(event.keyCode)] else { return nil }
             let f = event.modifierFlags
-            remap.to.key = usage
-            remap.to.command = f.contains(.command); remap.to.option = f.contains(.option)
-            remap.to.control = f.contains(.control); remap.to.shift = f.contains(.shift)
+            var out = remap.to   // only now: cancelling leaves the remap as it was
+            out.kind = .key; out.key = usage
+            out.command = f.contains(.command); out.option = f.contains(.option)
+            out.control = f.contains(.control); out.shift = f.contains(.shift)
+            remap.to = out
             stopRecording()
             return nil   // don't let the shortcut do anything else while recording
         }
@@ -1453,7 +1510,7 @@ struct StatsPane: View {
         let seconds = s["scrollSeconds"] ?? 0
         Form {
             Section {
-                Picker("", selection: $allTime) {
+                Picker("Show stats for", selection: $allTime) {
                     Text("Today").tag(false)
                     Text("All time").tag(true)
                 }
@@ -1523,7 +1580,6 @@ struct MiniStat: View {
 
 struct IndicatorPane: View {
     @ObservedObject var prefs = Prefs.shared
-    @ObservedObject var live = Live.shared
     var body: some View {
         Form {
             Section {
@@ -1592,15 +1648,11 @@ struct GeneralPane: View {
     @ObservedObject var prefs = Prefs.shared
     @ObservedObject var live = Live.shared
     var openSetup: () -> Void
-    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
         Form {
             Section {
-                Toggle("Open at login", isOn: $openAtLogin)
-                    .onChange(of: openAtLogin) { _, on in
-                        if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
-                    }
+                LoginToggle()
             }
             Section {
                 CheckRow(title: "Input Monitoring", ok: live.inputMonitoring && live.hidOpen)
@@ -1662,6 +1714,36 @@ struct GeneralPane: View {
     }
 }
 
+/// Open at login, as macOS has it (it can also be changed or refused in System Settings).
+struct LoginToggle: View {
+    @State private var status = SMAppService.mainApp.status
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Open at login", isOn: Binding(get: { status == .enabled }, set: set))
+            if status == .requiresApproval {
+                Button("Allow it in System Settings…") { SMAppService.openSystemSettingsLoginItems() }
+                    .buttonStyle(.link).font(.caption)
+            } else if let problem {
+                Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onAppear { status = SMAppService.mainApp.status }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            status = SMAppService.mainApp.status
+        }
+    }
+
+    private func set(_ on: Bool) {
+        problem = nil
+        do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
+        catch { problem = "macOS said no: \(error.localizedDescription)" }
+        status = SMAppService.mainApp.status
+        if (status == .enabled) == on { problem = nil }   // it was that way already
+    }
+}
+
 /// Pick a sound; choosing one plays it, and the speaker button plays it again.
 struct SoundPicker: View {
     let title: String
@@ -1711,7 +1793,8 @@ struct SliderRow: View {
                 Spacer()
                 Text(format(value)).monospacedDigit().foregroundStyle(.secondary)
             }
-            Slider(value: $value, in: range).labelsHidden()
+            Slider(value: $value, in: range) { Text(title) }.labelsHidden()
+                .accessibilityValue(format(value))
         }
         .padding(.vertical, 2)
     }
@@ -1755,7 +1838,7 @@ struct SetupView: View {
     var close: () -> Void
     var openSettings: (String) -> Void = { _ in }
     /// 0: permissions and connecting. 1: a few optional choices.
-    @State private var page = UserDefaults.standard.integer(forKey: "setupPage")
+    private var page: Int { get { live.setupPage } nonmutating set { live.setupPage = newValue } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1817,7 +1900,6 @@ struct SetupView: View {
                     }
                 })
     }
-    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     private var choicesPage: some View {
         VStack(spacing: 22) {
@@ -1869,10 +1951,7 @@ struct SetupView: View {
                 }
                 Choice(symbol: "power", title: "Open at login", more: "general", openSettings: openSettings,
                        detail: "Start Proteus Mac when you log in, so the Proteus always works.", inline: true) {
-                    Toggle("Open at login", isOn: $openAtLogin).labelsHidden().toggleStyle(.switch)
-                        .onChange(of: openAtLogin) { _, on in
-                            if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
-                        }
+                    LoginToggle().labelsHidden().toggleStyle(.switch)
                 }
             }
             Button("Open All Settings…") { openSettings("overview") }
@@ -2201,6 +2280,7 @@ struct ControllerPane: View {
                         }
                         .buttonStyle(.plain)
                         .help(preset.name)
+                        .accessibilityLabel("\(preset.name) light")
                     }
                     Spacer()
                     Button("Byowave Default") {
