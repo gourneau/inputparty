@@ -141,11 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // Setup opens the first time, and whenever a permission is missing.
         let demo = UserDefaults.standard.bool(forKey: "demo")
         let firstTime = !demo && !UserDefaults.standard.bool(forKey: "setupSeen")
-        let newName = !demo && Renamed.atLaunch()
-        if UserDefaults.standard.bool(forKey: "demoRenamed"), demo { live.renamed = true }   // for checking its layout
         if (!live.inputMonitoring && !noInputNeeded) || !live.accessibility || firstTime
             || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
-        else if newName { showSettings(pane: "overview") }
         if !demo { UserDefaults.standard.set(true, forKey: "setupSeen") }
         permissions = (live.inputMonitoring, live.accessibility)
     }

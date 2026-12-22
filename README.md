@@ -8,8 +8,6 @@
 
 macOS 26 (Tahoe) or later, Apple silicon and Intel. Signed and notarized. No driver, no system extension, no account.
 
-> **Was this called Proteus Mac?** Yes, up to version 1.15. It's the same app. If you have the old version, update it from **Settings → General** as usual, and your settings and permissions come along.
-
 ## Get started
 
 1. **Install it.** [Download InputParty](https://github.com/gourneau/inputparty/releases/latest/download/InputParty.zip), unzip it, move **InputParty** to Applications and open it.
@@ -104,8 +102,6 @@ The app is plain Swift with no dependencies. The source is in [`app/Sources`](ap
 - [HOW-IT-WORKS.md](HOW-IT-WORKS.md) explains how the app reads each kind of controller, and how scrolling and the pointer lock work.
 - [PROTOCOL.md](PROTOCOL.md) documents how the Proteus talks over USB, for anyone building their own tools.
 - [`legacy/karabiner`](legacy/karabiner/) is where this started: a Karabiner-Elements rule. It's no longer maintained.
-
-The app ID is still `com.gourneau.ProteusMac`, so that updates from the old name keep their permissions and settings.
 
 <details>
 <summary>Other ways to use the Proteus's gamepad mode on a Mac</summary>

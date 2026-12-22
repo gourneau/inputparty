@@ -30,7 +30,7 @@ A menu bar app. The Proteus is a set of blocks that snap together into the shape
 - Proteus in gamepad (Xbox) mode and in HID mode. Other gamepads macOS supports, over USB or Bluetooth.
 - Needs Accessibility permission; Input Monitoring only for HID mode.
 - Usage stats stay on the Mac. It contacts GitHub to look for updates (can be turned off).
-- Called Proteus Mac up to version 1.15. The app ID is unchanged.
+- The app ID is `com.gourneau.ProteusMac` and has to stay that way. Never mention an earlier name in the app, on the website or in the docs.
 - Undecided: whether it's the only Mac app for the Proteus. Not checked, so never claimed.
 
 ## Brand Commitments

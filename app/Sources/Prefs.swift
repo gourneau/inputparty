@@ -524,7 +524,6 @@ final class Live: ObservableObject {
     @Published var lastPress: LastPress?          // the latest press and what it did, for the Buttons page
     @Published var testing = false                // Buttons → Try it: presses only show what they'd do
     @Published var slowOn = false                 // slow mode, switched on by a press
-    @Published var renamed = false                // had it as Proteus Mac: the Overview says it's the same app
     @Published var permissionLost = false         // a permission was turned off while running: Setup says so
     @Published var testingApp: String?            // ...as if this app were in front (the Buttons page's app filter)
     @Published var frontApp: String?              // bundle id of the app in front

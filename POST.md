@@ -82,7 +82,7 @@ Here's a normal minute at my Mac. I point at a text box, click, press the button
 
 ## Remixing the software: my Mac app
 
-**[InputParty](https://gourneau.github.io/inputparty/)** is a menu bar app (signed and notarized for macOS 26+) that adds thumbstick scrolling, custom layers, and full button remapping. It used to be called Proteus Mac. Then it learned to work with my other controllers, and the name stopped fitting. I built it with Anthropic's [Claude Code](https://claude.com/claude-code), and I'm proud of how it turned out. There are no drivers to install, just one or two standard macOS permissions that the app walks you through.
+**[InputParty](https://gourneau.github.io/inputparty/)** is a menu bar app (signed and notarized for macOS 26+) that adds thumbstick scrolling, custom layers, and full button remapping. It started with the Proteus, and now it works with my other controllers too. I built it with Anthropic's [Claude Code](https://claude.com/claude-code), and I'm proud of how it turned out. There are no drivers to install, just one or two standard macOS permissions that the app walks you through.
 
 It works with the Proteus straight out of the box. It reads the default gamepad mode directly: plug in the dongle, grant Accessibility, done. No Byowave account, no configurator, and no settings to change. HID mode works too, and the app shows which mode the controller is in.
 

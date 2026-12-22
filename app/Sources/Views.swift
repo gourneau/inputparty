@@ -121,11 +121,8 @@ struct OverviewPane: View {
         let (status, color) = statusText(live)
         ScrollView(.vertical) {
             VStack(spacing: 28) {
-                RenamedCard()
                 VStack(spacing: 12) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable().frame(width: 96, height: 96)
-                    Text("InputParty").font(.largeTitle.weight(.semibold))
+                    Text("InputParty").font(.title.weight(.semibold))
                     HStack(spacing: 8) {
                         Circle().fill(color).frame(width: 9, height: 9)
                         Text(status).font(.callout.weight(.medium))
@@ -1784,7 +1781,6 @@ struct GeneralPane: View {
         Form {
             Section {
                 LoginToggle()
-                OldCopyRow()
             }
             Section {
                 if live.inputMonitoringNeeded || (live.inputMonitoring && live.hidOpen) {
@@ -2100,7 +2096,6 @@ struct SetupView: View {
     private var permissionsPage: some View {
         VStack(spacing: 22) {
             VStack(spacing: 8) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 80, height: 80)
                 Text("Set Up InputParty").font(.title.weight(.semibold))
                 Text("Three steps. Each one checks itself off as you go.")
                     .foregroundStyle(.secondary)

@@ -18,12 +18,10 @@ codesign --verify --strict "$APP"
 
 # Quit nicely (it puts the dongle back and lets go of the pointer), then make sure.
 osascript -e 'tell application id "com.gourneau.ProteusMac" to quit' >/dev/null 2>&1 || true
-running() { pgrep -x InputParty >/dev/null || pgrep -x ProteusMac >/dev/null; }   # (its name up to 1.15)
-for _ in $(seq 20); do running || break; sleep 0.25; done
+for _ in $(seq 20); do pgrep -x InputParty >/dev/null || break; sleep 0.25; done
 pkill -x InputParty 2>/dev/null || true
-pkill -x ProteusMac 2>/dev/null || true
 
-rm -rf "$DEST" "/Applications/Proteus Mac.app"
+rm -rf "$DEST"
 ditto "$APP" "$DEST"
 open "$DEST"
 echo "installed and opened $DEST ($(git -C .. rev-parse --short HEAD)$(git -C .. diff --quiet -- Sources || echo '+changes'))"
