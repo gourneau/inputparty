@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Joshua Gourneau
 //
-// The mode button: whatever key or mouse button the Proteus sends for it, as a
-// HID usage. "Detect" in Settings fills this in from a real press, so it works
-// with any Proteus mapping (the stick click included).
+// A button. "Detect" in Settings fills these in from a real press.
 //
-// In controller (Xbox) mode the buttons aren't HID usages at all; they get their own
-// made-up page, 0xFF47 (after the GIP interface subclass), numbered by GIPButton.
+// On a gamepad, and a Proteus in gamepad (Xbox) mode, that's a GIPButton, on a made-up
+// page of its own, 0xFF47 (after the GIP interface subclass). From a Proteus in HID mode
+// it's whatever key or mouse button it sends, as a HID usage.
 
 import CoreGraphics
 import Foundation
 
 struct Trigger: Codable, Hashable {
-    var page: UInt32    // 0x07 keyboard, 0x09 button (mouse), 0xFF47 controller (Xbox) mode
+    var page: UInt32    // 0x07 keyboard, 0x09 button (mouse), 0xFF47 gamepad button
     var usage: UInt32
 
     init(page: UInt32, usage: UInt32) { self.page = page; self.usage = usage }
@@ -20,11 +19,11 @@ struct Trigger: Codable, Hashable {
 
     static let gipPage: UInt32 = 0xFF47
     var isGIP: Bool { page == Trigger.gipPage }
-    /// The mode button in controller mode, out of the box: pressing the left stick in.
+    /// The mode button out of the box: pressing the left stick in.
     static let gipStickClick = Trigger(gip: .l3)
 
     static let backspace = Trigger(page: 0x07, usage: 0x2A)
-    /// What the Proteus sends when you press the stick in, out of the box.
+    /// What a Proteus in HID mode sends when you press the stick in, out of the box.
     static let stickClick = Trigger(page: 0x07, usage: 0x08)   // E
 
     var isMouseButton: Bool { page == 0x09 }

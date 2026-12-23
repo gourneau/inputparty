@@ -53,7 +53,7 @@ final class Prefs: ObservableObject {
     private let d = UserDefaults.standard
 
     static let factory: [String: Any] = [
-        "triggerPage": 0x07,     // the mode button: Backspace until Detect picks another
+        "triggerPage": 0x07,     // the mode button of a Proteus in HID mode
         "triggerUsage": 0x08,    // E: what pressing the stick in sends by default
         "behavior": ButtonBehavior.toggle.rawValue,
         "topSpeed": 1500.0,      // pixels per second at full tilt, before boost
@@ -71,7 +71,7 @@ final class Prefs: ObservableObject {
         "hudPlace": HUDPlace.pointer.rawValue,
         "volumeRate": 40.0,      // percent of the range per second at full tilt
         "linkLayers": false,     // each controller has its own layer; true: switching one switches all
-        "blockUnmapped": true,   // swallow Proteus keys that aren't remapped (no stray typing or beeps)
+        "blockUnmapped": true,   // HID mode: swallow Proteus keys that aren't remapped (no stray typing or beeps)
         "lockPointer": true,     // keep the pointer still in scroll and volume layers
         "pointerBadge": true,    // a small scroll badge next to the locked pointer
         "badgeSpeed": true,      // ...with a ring showing how fast you're scrolling (or the volume)
@@ -79,8 +79,8 @@ final class Prefs: ObservableObject {
         "pressColors": true,     // ...in Xbox colours (off: black and white, like the menu bar)
         "training": false,       // ...and say what each press did, to learn your layout
         "badgeHidesOnMove": true,  // hide it while another mouse moves the pointer
-        "badgeReturn": 1.0,
-        "badgeWaitsForProteus": true,  // after another mouse moves, wait for Proteus input      // s the pointer must be still before the badge comes back
+        "badgeReturn": 1.0,      // s the pointer must be still before the badge comes back
+        "badgeWaitsForProteus": true,  // after another mouse moves, wait for the controller to be used
         "hidePointer": false,    // hide the pointer in stick layers
         "yieldAfter": 0.04,      // s: other mice take over once the stick has been still this long
         "smoothing": 0.06,       // seconds to ease scroll speed changes
@@ -92,12 +92,12 @@ final class Prefs: ObservableObject {
         "checkUpdates": true,    // look for a newer release on GitHub once a day
         "sound": false,          // off by default
         "soundVolume": 0.5,
-        // Controller (Xbox) mode
+        // Gamepads, and the Proteus in gamepad (Xbox) mode
         "gipTriggerPage": Int(Trigger.gipPage),   // its mode button: the left stick click (L3)
         "gipTriggerUsage": Int(GIPButton.l3.rawValue),
         "gipPointerSpeed": 1600.0,   // pixels per second at full tilt in pointer layers
         "gipDeadZone": 0.12,         // fraction of full tilt; an absolute stick rests a little off center
-        "gamepadUse": GamepadUse.ask.rawValue,   // other gamepads: ask when the first one connects
+        "gamepadUse": GamepadUse.ask.rawValue,   // gamepads macOS supports: ask when the first one connects
         "trainingUntil": 0.0,        // training mode turns itself off after this (seconds since 1970; 0 = it doesn't)
         "holdTime": 0.3,             // s: a button with a second job for holding counts as held after this long
         "slowFactor": 0.35,          // slow mode: this much of the usual pointer and scroll speed
@@ -129,10 +129,19 @@ final class Prefs: ObservableObject {
     /// defaults (Remap.controllerDefaults), unless controller buttons are already
     /// remapped. Only once, so removing them sticks. HID remaps are left alone.
     func addControllerDefaults() {
-        guard !d.bool(forKey: "gipDefaultsAdded") else { return }
+        guard !Demo.on, !d.bool(forKey: "gipDefaultsAdded") else { return }
         d.set(true, forKey: "gipDefaultsAdded")
         guard !remaps.contains(where: { $0.from?.isGIP == true }) else { return }
         remaps += Remap.controllerDefaults.map { var r = $0; r.id = UUID(); return r }
+    }
+
+    /// A and B still click and right-click, everywhere, as they come.
+    var clicksWithAB: Bool {
+        [(GIPButton.a, 1), (.b, 2)].allSatisfy { b, click in
+            let all = remaps.filter { $0.from == Trigger(gip: b) }
+            return all.count == 1 && all[0].layer == nil && all[0].app == nil && all[0].controller == nil
+                && all[0].hold == nil && all[0].to.kind == .mouse && all[0].to.button == click
+        }
     }
 
     /// Button remaps. Kept by "Restore defaults".
@@ -294,7 +303,7 @@ final class Prefs: ObservableObject {
 
     private func load() {
         loading = true
-        defer { loading = false }
+        defer { loading = Demo.on }   // the demo shares the real settings: never write to them
         // Settings from 1.2 and earlier named the mode key; carry it over once.
         let oldKeys: [String: Int] = ["forwardDelete": 0x4C, "f13": 0x68, "f14": 0x69, "f15": 0x6A,
                                       "f16": 0x6B, "f17": 0x6C, "f18": 0x6D, "f19": 0x6E]
@@ -314,7 +323,14 @@ final class Prefs: ObservableObject {
         gipDeadZone = number("gipDeadZone")
         gamepadUse = GamepadUse(rawValue: d.string(forKey: "gamepadUse") ?? "") ?? .ask
         remaps = d.data(forKey: "remaps").flatMap { try? JSONSerialization.jsonObject(with: $0) }.map { Self.readRemaps($0).good } ?? []
-        if d.bool(forKey: "demo"), remaps.isEmpty {   // sample remaps for documentation screenshots
+        // From before the app kept track (2.2 and earlier): a Proteus in HID mode shows in the
+        // settings themselves. Only once, or a setup someone shared would count as having one.
+        if !Demo.on, !d.bool(forKey: "hidSeenChecked") {
+            d.set(true, forKey: "hidSeenChecked")
+            if trigger != .stickClick || remaps.contains(where: { $0.from?.isGIP == false }) { d.set(true, forKey: "hidSeen") }
+        }
+        if Demo.on, !Demo.hid { remaps = remaps.filter { $0.from?.isGIP != false }; if remaps.isEmpty { remaps = Remap.controllerDefaults } }
+        if Demo.on, remaps.isEmpty {   // sample remaps for documentation screenshots
             remaps = [Remap(from: Trigger(page: 7, usage: 0x1B), to: Output(kind: .mouse, button: 1)),
                       Remap(from: Trigger(page: 7, usage: 0x1C), to: Output(kind: .key, key: 0x07, command: true, control: true)),
                       Remap(from: Trigger(page: 7, usage: 0x2C), to: Output(kind: .action, system: .missionControl))]
@@ -326,6 +342,15 @@ final class Prefs: ObservableObject {
         topSpeed = number("topSpeed")
         curve = number("curve")
         deadZone = number("deadZone")
+        // Up to 2.2 this one counted for scrolling with any controller. Now they each have
+        // their own, so carry a raised one over, once.
+        if !Demo.on, !d.bool(forKey: "deadZoneCarried") {
+            d.set(true, forKey: "deadZoneCarried")
+            if deadZone != Self.factory["deadZone"] as? Double, deadZone > gipDeadZone {
+                gipDeadZone = min(deadZone, Self.ranges["gipDeadZone"]!.upperBound)
+                d.set(gipDeadZone, forKey: "gipDeadZone")
+            }
+        }
         horizontal = d.bool(forKey: "horizontal")
         axisLock = d.bool(forKey: "axisLock")
         reverse = d.bool(forKey: "reverse")
@@ -384,6 +409,7 @@ final class Prefs: ObservableObject {
     /// Everything back to how a fresh install starts: settings, layers, remaps,
     /// the switch button and the learned stick range.
     func resetToFactory() {
+        guard !Demo.on else { return }   // (it shares the real app's settings)
         let all = Array(Self.factory.keys) + ["layers", "remaps", "offApps", "stickJobs", "triggerChosen", "toggleKey", "stickAction",
                                               "soundScroll", "soundPointer", "trackpadStyle", "aurora", "reverse",
                                               "gipDefaultsAdded"]
@@ -403,7 +429,7 @@ final class Prefs: ObservableObject {
         for key in Self.factory.keys where !Self.notShared.contains(key) {
             if let value = d.object(forKey: key) { settings[key] = value }
         }
-        var file: [String: Any] = ["app": "InputParty", "format": 1, "settings": settings,
+        var file: [String: Any] = ["app": "InputParty", "format": 2, "settings": settings,
                                    "gipDefaultsAdded": d.bool(forKey: "gipDefaultsAdded")]
         for (key, value) in [("layers", try? JSONEncoder().encode(layers)), ("remaps", try? JSONEncoder().encode(remaps)),
                              ("offApps", try? JSONEncoder().encode(offApps)),
@@ -416,7 +442,7 @@ final class Prefs: ObservableObject {
     /// Load settings exported from InputParty. Returns how many things in it couldn't be
     /// read and were left out, or nil if the file isn't one.
     func importData(_ data: Data) -> Int? {
-        guard let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard !Demo.on, let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               [file["app"], file["exportedBy"]].contains(where: { $0 as? String == "InputParty" }) else { return nil }
         var skipped = 0
         for (key, value) in settings(file) ?? [:] where Self.factory[key] != nil && !Self.notShared.contains(key) {
@@ -426,6 +452,8 @@ final class Prefs: ObservableObject {
                 d.set(value, forKey: key)
             } else { skipped += 1 }
         }
+        // Saved by 2.2 or earlier, when one dead zone counted for every controller: see load().
+        if (file["format"] as? Int ?? 1) < 2 { d.removeObject(forKey: "deadZoneCarried") }
         if let json = file["layers"] {
             let list = json as? [Any] ?? []
             var ids = Set<UUID>()
@@ -492,6 +520,16 @@ struct LastPress: Equatable {
     var seq: Int        // counts presses, so pressing the same button again still flashes
 }
 
+/// `--args -demo YES`: everything as set up and connected, for screenshots; nothing is read
+/// or sent. Which controllers: a Proteus and a Pro Controller, or -demoHID YES (the Proteus
+/// in HID mode), -demoPads YES (only an Xbox controller), -demoNone YES (nothing).
+enum Demo {
+    static let on = UserDefaults.standard.bool(forKey: "demo")
+    static let hid = on && UserDefaults.standard.bool(forKey: "demoHID")
+    static let pads = on && UserDefaults.standard.bool(forKey: "demoPads")
+    static let none = on && UserDefaults.standard.bool(forKey: "demoNone")
+}
+
 /// What the app is doing right now, for the menu bar icon and the windows.
 final class Live: ObservableObject {
     static let shared = Live()
@@ -508,19 +546,31 @@ final class Live: ObservableObject {
     @Published var gipError: String?          // why a controller-mode dongle couldn't be opened
     @Published var gipAsleep = false          // controller-mode dongles all say no controller is connected
     @Published var inputMonitoring = false
-    @Published var accessibility = false
+    @Published var accessibility = false      // the permission to control the Mac (see ControlAccess)
+    @Published var accessLimited = false      // ...only for some apps (macOS 27.3), which isn't enough
+    // Input Monitoring is on, but the Proteus's dongle won't open:
+    @Published var hidRefused = false         // ...macOS says no, until we restart
+    @Published var hidBusy = false            // ...for another reason, like another app having it
+    // Setup, while a permission is being given: which lists were opened, what a freshly
+    // started copy sees, and what this one was restarted for.
+    @Published var openedControlList = false
+    @Published var openedInputList = false
+    @Published var freshControl = false
+    @Published var freshInput = false
+    @Published var restartedFor: String?
+    @Published var setupNews: String?         // "You're back, and … is on."
     @Published var hidOpen = false
-    @Published var heardInput = false
+    @Published var heardInput = false         // the Proteus itself (not just its dongle) has sent something
     @Published var controllerActive = false   // heard from the controller in the last minute
     @Published var usbProducts: Set<Int> = []  // Byowave USB devices plugged in (6 = dongle HID, 5 = dongle Xbox, 2 = charger)
-    @Published var pointerFrozen = false    // the Proteus's pointer is frozen at the source       // the controller (not just the dongle) has sent something
+    @Published var pointerFrozen = false    // the Proteus's pointer is frozen at the source
     @Published var karabinerRunning = false
     @Published var gamepads: [GamepadInfo] = []   // other gamepads macOS knows about, in use or not
     @Published var held: Set<Trigger> = []        // Proteus (and gamepad) buttons down right now
     @Published var lastPress: LastPress?          // the latest press and what it did, for the Buttons page
     @Published var testing = false                // Buttons → Try it: presses only show what they'd do
     @Published var slowOn = false                 // slow mode, switched on by a press
-    @Published var permissionLost = false         // a permission was turned off while running: Setup says so
+    @Published var permissionLost: String?        // a permission was turned off while running: what Setup says
     @Published var testingApp: String?            // ...as if this app were in front (the Buttons page's app filter)
     @Published var frontApp: String?              // bundle id of the app in front
     @Published var lastApp: String?               // ...and of the last one that wasn't InputParty
@@ -538,26 +588,73 @@ final class Live: ObservableObject {
         if hid { return "HID mode" }
         return nil
     }
-    /// A dongle is plugged in but the controller isn't talking to it: off or asleep.
-    /// Controller mode knows for sure (the dongle's status packets); in HID mode it
-    /// means nothing has been heard since the dongle was plugged in.
+    /// The Proteus is off or asleep: in gamepad mode its dongle says so. (In HID mode the
+    /// dongle can't tell us, so there it's only "not heard yet": see waitingForInput.)
     var controllerAsleep: Bool {
         // Another gamepad is in use: something is working, so don't look asleep.
-        if padsInUse { return false }
-        if gipOpen && !hidConnected { return gipAsleep }
-        if hidConnected && !gipOpen { return !heardInput }
-        return false
+        !padsInUse && gipOpen && !hidConnected && gipAsleep
     }
-    /// Only controller-mode dongles here, working: those are read over USB directly, so
-    /// Input Monitoring isn't needed (Accessibility still is, to post the clicks and motion).
-    var controllerModeOnly: Bool { gipOpen && !hidConnected && !usbProducts.contains(proteusHIDProduct) }
-    /// Input Monitoring is only for a Proteus in HID mode.
-    var inputMonitoringNeeded: Bool { !(controllerModeOnly || padsOnly) }
-    /// Another gamepad is connected and InputParty is using it.
+    /// Only a Proteus in HID mode here, and nothing from it yet.
+    var waitingForInput: Bool { hidConnected && !gipOpen && !padsInUse && !heardInput }
+
+    /// A Proteus dongle in HID mode is plugged in: the one thing Input Monitoring is for.
+    /// Everything else is read directly, and needs only the permission to control the Mac.
+    var inputMonitoringNeeded: Bool { hidConnected || usbProducts.contains(proteusHIDProduct) }
+    var hidBlocked: Bool { inputMonitoringNeeded && !hidOpen }
+    /// Any part of a Proteus is plugged in.
+    var proteusHere: Bool { connected || cable != nil || !usbProducts.isDisjoint(with: [proteusHIDProduct, proteusGIPProduct, proteusCableProduct]) }
+    /// There has been a Proteus on this Mac, so its own settings are worth showing...
+    var proteusSeen: Bool { proteusHere || hidSeen || (!Demo.on && (d.bool(forKey: "proteusSeen") || d.bool(forKey: "gipWorked"))) }
+    /// ...and one in HID mode, which has a few settings nothing else needs.
+    var hidSeen: Bool {
+        if inputMonitoringNeeded { return true }
+        if Demo.on { return false }
+        return d.bool(forKey: "hidSeen")
+    }
+    /// Remember what's plugged in, for the two above.
+    func rememberProteus() {
+        guard !Demo.on, proteusHere else { return }
+        if !d.bool(forKey: "proteusSeen") { d.set(true, forKey: "proteusSeen") }
+        if inputMonitoringNeeded, !d.bool(forKey: "hidSeen") { d.set(true, forKey: "hidSeen") }
+    }
+    private var d: UserDefaults { .standard }
+
+    /// A gamepad macOS supports is connected and InputParty is using it.
     var padsInUse: Bool { !gamepads.isEmpty && Prefs.shared.gamepadUse == .on }
-    /// ...and there's no HID-mode dongle, the one thing Input Monitoring is for.
-    private var padsOnly: Bool { padsInUse && !hidConnected && !usbProducts.contains(proteusHIDProduct) }
-    var ready: Bool { tapOn && (hidOpen || controllerModeOnly || padsOnly) }
+    /// Everything allowed that what's connected needs. (With nothing connected, that's just the
+    /// one permission. With another controller working, a Proteus still waiting for its own
+    /// permission is shown as that, not as the whole app needing setup.)
+    var ready: Bool { tapOn && !accessLimited && (!hidBlocked || gipOpen || padsInUse) }
+
+    /// The Proteus was used last, or it's the only one here.
+    private var onProteus: Bool { proteusHere && (!padsInUse || (connected && layerSource == Prefs.proteusKey)) }
+    /// ...and it's in HID mode, where it has a mode button of its own. Everything else shares one.
+    var onHID: Bool { inputMonitoringNeeded && !gipOpen && onProteus }
+    var modeButton: Trigger { onHID ? Prefs.shared.trigger : Prefs.shared.gipTrigger }
+    var modeButtonIsDefault: Bool { modeButton == (onHID ? .stickClick : .gipStickClick) }
+    /// The stick that does the work, as you'd say it: most controllers have two.
+    var stickName: String { onProteus ? "the stick" : "the left stick" }
+
+    /// The controllers in use, by name.
+    var namesInUse: [String] { (connected ? ["Proteus"] : []) + (padsInUse ? gamepads.map(\.name) : []) }
+
+    /// Why using a controller would do nothing right now, in a few words, or nil if it would work.
+    var trouble: String? {
+        if !ready { return "Needs setup" }
+        if connected || padsInUse { return nil }
+        if usbProducts.contains(proteusGIPProduct) { return gipError == nil ? "Connecting to the Proteus…" : "Can't open the Proteus's dongle" }
+        if inputMonitoringNeeded { return "Connecting to the Proteus…" }
+        if let pad = gamepads.last { return "\(pad.name) connected, not in use" }
+        if proteusHere { return "Proteus charging · plug in its dongle to use it" }
+        return "No controller connected"
+    }
+    /// "Proteus and Pro Controller connected".
+    var connectedText: String {
+        let names = namesInUse
+        if names == ["Proteus"] { return "Proteus connected" + (modeName.map { " · \($0)" } ?? "") }
+        if names.count > 2 { return "\(names.count) controllers connected" }
+        return names.joined(separator: " and ") + " connected"
+    }
     /// Some controller's button presses reach us, so Detect works.
     var canDetect: Bool { ready && (connected || padsInUse) }
 

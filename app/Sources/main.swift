@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Joshua Gourneau
 //
-// InputParty: a menu bar app that turns the Byowave Proteus's stick into an
-// analog scroll wheel at the press of its mode button. See Engine.swift.
+// InputParty: a menu bar app that turns a game controller into a mouse, scroller and
+// keyboard. See Engine.swift.
 
 import AppKit
 import ScreenCaptureKit
@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
-        if UserDefaults.standard.bool(forKey: "demo") { start() } else { takeOver() }
+        if Demo.on { start() } else { takeOver() }
     }
 
     /// Two copies at once would both act on every press: ask older ones to quit, and start
@@ -47,6 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     private func start() {
+        let d = UserDefaults.standard
+        live.restartedFor = Demo.on ? d.string(forKey: "demoRestartedFor") : d.string(forKey: "restartedFor")
+        if !Demo.on { d.removeObject(forKey: "restartedFor") }
         engine.onLayerChange = { layer, controller in Feedback.layerChanged(layer, controller: controller) }
         engine.layersEdited()
         live.objectWillChange
@@ -102,19 +105,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         if UserDefaults.standard.string(forKey: "startPane") != nil { showSettings() }
         // `--args -demo YES -previewPress YES`: pop up a held press of A by the pointer (for screenshots).
-        if UserDefaults.standard.bool(forKey: "demo"), UserDefaults.standard.bool(forKey: "previewPress") {
+        if Demo.on, UserDefaults.standard.bool(forKey: "previewPress") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 PressBadge.shared.pressed(Trigger(gip: .a), result: "Left click", mapped: true)
             }
         }
         // `--args -demo YES -previewPermission below`: the icon to drag into System Settings (or right, left).
-        if UserDefaults.standard.bool(forKey: "demo"), let side = UserDefaults.standard.string(forKey: "previewPermission") {
+        if Demo.on, let side = UserDefaults.standard.string(forKey: "previewPermission") {
             PermissionHelper.shared.preview(side)
         }
         // `--args -demo YES -previewScroll 0.7`: the scroll badge by the pointer, scrolling
         // down at that much of full speed (over 0.9 shows boost).
         let scrollPreview = UserDefaults.standard.double(forKey: "previewScroll")
-        if UserDefaults.standard.bool(forKey: "demo"), scrollPreview > 0 {
+        if Demo.on, scrollPreview > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 PointerBadge.shared.show(at: CGEvent(source: nil)?.location ?? .zero, action: .scroll)
                 PointerBadge.shared.level(scrollPreview, hot: scrollPreview > 0.9, toward: CGVector(dx: 0, dy: 1))
@@ -123,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // `--args -demo YES -snapshot <folder>`: after a moment, draw each of the app's
         // windows into <folder> as PNGs, then quit. The app draws itself, so this needs no
         // Screen Recording permission (for docs and checking layouts).
-        if UserDefaults.standard.bool(forKey: "demo"), let folder = UserDefaults.standard.string(forKey: "snapshot") {
+        if Demo.on, let folder = UserDefaults.standard.string(forKey: "snapshot") {
             // -snapshotGlass YES: as they look on screen, glass and all, with the app in front
             // for a moment (for docs). Also needs no permission: they're the app's own windows.
             let glass = UserDefaults.standard.bool(forKey: "snapshotGlass")
@@ -136,24 +139,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 }
             }
         }
-        // A controller-mode dongle needs no Input Monitoring. Its session may not be open
-        // yet at launch, so go by what's plugged in.
-        let usb = live.usbProducts
-        // With no dongle plugged in, by whether it has worked without it before.
-        let noInputNeeded = !usb.contains(proteusHIDProduct)
-            && (usb.contains(proteusGIPProduct) || UserDefaults.standard.bool(forKey: "gipWorked") || Prefs.shared.gamepadUse == .on)
-        // Setup opens the first time, and whenever a permission is missing.
-        let demo = UserDefaults.standard.bool(forKey: "demo")
-        let firstTime = !demo && !UserDefaults.standard.bool(forKey: "setupSeen")
-        if (!live.inputMonitoring && !noInputNeeded) || !live.accessibility || firstTime
-            || UserDefaults.standard.bool(forKey: "showSetup") { showSetup() }
-        if !demo { UserDefaults.standard.set(true, forKey: "setupSeen") }
-        permissions = (live.inputMonitoring, live.accessibility)
+        // Setup opens the first time, whenever a permission that's needed is missing, and
+        // where it was if the app restarted in the middle of it.
+        permissions = (live.inputMonitoring, live.accessibility && !live.accessLimited)
+        inputWasMissing = live.inputMonitoringNeeded && !live.inputMonitoring
+        wasLimited = live.accessLimited
+        let missing = !permissions.access || inputWasMissing
+        let firstTime = !Demo.on && !d.bool(forKey: "setupSeen")
+        let resume = Demo.on ? nil : SetupProgress.load()
+        if let resume {
+            live.setupNews = resume.news(input: working.input, control: working.control)
+            live.setupPage = missing || live.setupNews != nil ? 0 : resume.page
+        }
+        let open = { [weak self] in
+            if missing || firstTime || resume != nil || d.bool(forKey: "showSetup") { self?.showSetup() }
+            if !Demo.on { d.set(true, forKey: "setupSeen") }
+        }
+        if !Demo.on, !d.bool(forKey: "updateSelfTest"), AppFolder.shouldOffer {
+            // From Downloads, say: move to Applications before Setup, as the permission is for where
+            // it stays. The engine is already running, so a controller that works can answer this.
+            // (Not DispatchQueue.main.async: see askAboutGamepads.)
+            askingToMove = true
+            engine.holdGamepadQuestion = true
+            RunLoop.main.perform(inModes: [.common]) { [weak self] in
+                guard let self, !AppFolder.offerToMove() else { return }   // moved: this copy is about to quit
+                self.askingToMove = false
+                self.engine.holdGamepadQuestion = false
+                open()
+                self.engine.askAboutGamepads()   // (waits if Setup opened)
+            }
+        } else { open() }
+        if Demo.on, d.bool(forKey: "demoResumed") {
+            live.setupNews = SetupProgress().news(input: live.inputMonitoring && Demo.hid, control: live.accessibility)
+        }
+        live.$setupPage.dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.keepSetupProgress() } }
+            .store(in: &watchers)
     }
+
+    private var askingToMove = false
+
+    /// What each permission is for works, not only reads as on.
+    private var working: (input: Bool, control: Bool) { (live.inputMonitoringNeeded && live.hidOpen, live.tapOn) }
+
+    /// While Setup is open, remember where it is and what worked when it opened, in case the
+    /// app restarts: then it can say what has come on since.
+    private func keepSetupProgress() {
+        guard !Demo.on, setupWindow?.isVisible == true else { return }
+        let now = SetupProgress(page: live.setupPage, input: working.input && keptProgress?.input ?? true,
+                                control: working.control && keptProgress?.control ?? true)
+        if now != keptProgress { now.save(); keptProgress = now }
+    }
+    private var keptProgress: SetupProgress?
 
     func applicationDidResignActive(_ note: Notification) { engine.cancelLearning() }
 
+    private var quitting = false   // Setup's window going away then isn't you closing it
+
     func applicationWillTerminate(_ note: Notification) {
+        quitting = true
         Stats.shared.flush()
         engine.releaseAll()   // never leave ⌘ held, the mouse seized, or the pointer hidden
     }
@@ -167,23 +211,94 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc private func openUpdates() { showSettings(pane: "general") }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        live.ready ? showSettings() : showSetup()
+        live.ready && setupWindow?.isVisible != true ? showSettings() : showSetup()
         return false
     }
 
     /// Permissions as last seen, to notice one being turned off while we run.
     private var permissions = (input: false, access: false)
 
-    /// A permission went away (someone turned it off in System Settings, or macOS reset
-    /// it): the Proteus stops working, so say so in Setup, once each time.
+    private var inputWasMissing = false, askedForInput = false
+    private var lostInput = false    // what live.permissionLost is about: Input Monitoring, or control
+    private var wasLimited = false
+    private var ticks = 0
+
+    /// Every second. A permission went away (someone turned it off in System Settings, or
+    /// macOS reset it) and controllers stop working: say so in Setup, once each time.
     private func checkPermissions() {
-        let now = (input: live.inputMonitoring, access: live.accessibility)
-        if (permissions.input && !now.input) || (permissions.access && !now.access) {
-            live.permissionLost = true
+        guard !askingToMove else { return }
+        let now = (input: live.inputMonitoring, access: live.accessibility && !live.accessLimited)
+        let needsInput = live.inputMonitoringNeeded
+        // The restart did it: from here on, turning it off is news again.
+        if live.restartedFor == "control" && live.tapOn || live.restartedFor == "input" && live.hidConnected { live.restartedFor = nil }
+        if permissions.access && !now.access {
+            // After a restart that didn't help, Setup says to take the app out of the list and add it again.
+            if live.restartedFor == "control" { live.openedControlList = true }
+            else {
+                live.permissionLost = live.accessibility
+                    ? "InputParty is now allowed to control only some apps, so your controller won't work in the others. Allow all of them below."
+                    : "\(ControlAccess.name) was turned off, so InputParty can't move the pointer, click or type. Turn it back on below. If you meant to, you can quit InputParty instead."
+                lostInput = false
+                live.setupPage = 0
+                showSetup()
+            }
+        } else if permissions.input && !now.input && needsInput {
+            if live.restartedFor == "input" { live.openedInputList = true }
+            else {
+                live.permissionLost = "Input Monitoring was turned off, so InputParty can't read your Proteus in HID mode. Turn it back on below."
+                lostInput = true
+                live.setupPage = 0
+                showSetup()
+            }
+        }
+        // It came on just now, so an earlier restart that didn't help says nothing about it.
+        if now.access && !permissions.access && live.restartedFor == "control" { live.restartedFor = nil }
+        if now.input && !permissions.input && live.restartedFor == "input" { live.restartedFor = nil }
+        if lostInput ? now.input || !needsInput : now.access { live.set(\.permissionLost, nil) }
+        // Allowed just now, but only for some apps, with Setup out of the way: say what's missing.
+        if live.accessLimited, !wasLimited, setupWindow?.isVisible != true { showSetup() }
+        wasLimited = live.accessLimited
+        // A Proteus in HID mode turned up, and it's the first thing here to need Input
+        // Monitoring. Once per launch: it can also come and go by itself.
+        let inputMissing = needsInput && !now.input
+        if inputMissing, !inputWasMissing, !askedForInput, now.access {
+            live.setupPage = 0
             showSetup()
         }
-        if live.ready { live.set(\.permissionLost, false) }
+        if inputMissing { askedForInput = true }
+        inputWasMissing = inputMissing
         permissions = now
+        keepSetupProgress()
+
+        // Waiting for a switch in System Settings: macOS may tell a fresh copy of the app about
+        // it before it tells this one. Ask when Setup opens, then every other second while
+        // System Settings is open too.
+        if now.access { live.set(\.openedControlList, false); live.set(\.freshControl, false) }
+        if now.input { live.set(\.openedInputList, false); live.set(\.freshInput, false) }
+        ticks += 1
+        let missing = !now.access || inputMissing, watching = setupWindow?.isVisible == true || PermissionHelper.shared.showing
+        if !Demo.on, missing, askFresh || (watching && ticks % 2 == 0 && PermissionHelper.settingsOpen) {
+            askFresh = false
+            FreshAccess.ask { [weak self] input, control in self?.freshAnswer(input: input, control: control) }
+        }
+    }
+
+    private var askFresh = false
+    private var lastFresh: (input: Bool, control: Bool)?
+
+    /// What a freshly started copy is allowed. More than this one: a restart will do it.
+    private func freshAnswer(input: Bool, control: Bool) {
+        let input = input && live.inputMonitoringNeeded && !live.inputMonitoring, control = control && !live.accessibility
+        // It wasn't on when this copy started, so an earlier restart that didn't help says nothing about it.
+        if let last = lastFresh {
+            if control, !last.control, live.restartedFor == "control" { live.restartedFor = nil }
+            if input, !last.input, live.restartedFor == "input" { live.restartedFor = nil }
+        }
+        lastFresh = (input, control)
+        let news = (control && !live.freshControl) || (input && !live.freshInput)
+        live.set(\.freshInput, input)
+        live.set(\.freshControl, control)
+        if news, setupWindow?.isVisible != true { showSetup() }   // closed to get at System Settings: here's the restart
     }
 
     private func updateIcon() {
@@ -198,13 +313,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let status = !live.ready ? "Needs setup"
-            : !live.connected && !live.padsInUse ? "Proteus not connected"
-            : live.controllerAsleep ? "Proteus asleep · press the power button"
+        let status = live.trouble
+            ?? (live.controllerAsleep ? "Proteus asleep · press its power button"
             : live.testing ? "Testing buttons · they only show what they'd do"
             : live.standingAside != nil ? "Off in \(Apps.name(live.standingAside!)) · Settings → Buttons"
-            : !live.connected ? "\(live.gamepads.last?.name ?? "Gamepad") connected"
-            : "Proteus connected" + (live.modeName.map { " · \($0)" } ?? "")
+            : live.connectedText)
         menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
         if let low = live.lowBattery {
             menu.addItem(withTitle: low, action: nil, keyEquivalent: "").image =
@@ -223,6 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         menu.addItem(.separator())
         if !live.ready { item(menu, "Finish setup…", #selector(openSetup), key: "") }
+        else if live.hidBlocked { item(menu, "Finish setting up the Proteus…", #selector(openSetup), key: "") }
         if let update = Updater.shared.available {
             item(menu, "Update Available: \(update.version)…", #selector(openUpdates), key: "")
         }
@@ -271,15 +385,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let w = window("InputParty Setup", SetupView(close: { [weak self] in self?.setupWindow?.close() },
                                                           openSettings: { [weak self] pane in self?.showSettings(pane: pane) }),
                            resizable: true)
-            // Big enough to show all three steps at once, but never taller than the screen.
+            // Big enough to show every step at once, but never taller than the screen.
             let visible = Screens.underPointer()?.visibleFrame.height ?? 900
             w.setContentSize(NSSize(width: 700, height: min(860, visible - 60)))
             w.contentMinSize = NSSize(width: 600, height: 480)
             setupWindow = w
         }
-        else if !setupWindow!.isVisible { live.setupPage = 0 }   // opened again: start with the permissions
+        else if !setupWindow!.isVisible { live.setupPage = 0 }   // opened again: start with the steps
+        if !setupWindow!.isVisible { askFresh = true }
         engine.holdGamepadQuestion = true
         present(setupWindow!)
+        keepSetupProgress()
     }
 
     private func window<V: View>(_ title: String, _ view: V, resizable: Bool) -> NSWindow {
@@ -317,7 +433,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             engine.setTesting(false)
             engine.cancelLearning()
         }
-        if closing === setupWindow {
+        if closing === setupWindow, !quitting {
+            if !Demo.on { SetupProgress.clear() }
+            keptProgress = nil
+            live.set(\.setupNews, nil)
             // Setup's own gamepad choice wasn't answered: ask now that it's out of the way.
             engine.holdGamepadQuestion = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.engine.askAboutGamepads() }
@@ -327,11 +446,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if !stillOpen { DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) } }
     }
 
-    /// Input Monitoring takes effect only after the app restarts.
-    static func relaunch() {
-        Updater.relaunch(Bundle.main.bundleURL)
+    /// Restart to pick up a permission ("control" or "input"). Setup opens again by itself.
+    static func relaunch(for permission: String) {
+        guard !Demo.on else { return }   // (it shares the real app's settings)
+        UserDefaults.standard.set(permission, forKey: "restartedFor")
+        guard !Updater.relaunch(Bundle.main.bundleURL) else { return }
+        UserDefaults.standard.removeObject(forKey: "restartedFor")
+        let a = NSAlert()
+        a.messageText = "InputParty couldn't restart itself"
+        a.informativeText = "Quit it from its menu bar icon, then open it again from Applications."
+        a.runModal()
     }
 }
+
+FreshAccess.answerIfAsked()   // (this run only answers a question, see there)
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

@@ -252,10 +252,10 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     /// Signed with InputParty's Developer ID and app ID, and intact.
-    private static func isOurs(_ app: URL) -> Bool {
+    static func isOurs(_ app: URL) -> Bool {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }
-        let team = (Bundle.main.infoDictionary?["TeamIdentifierHint"] as? String) ?? currentTeam() ?? ""
+        let team = (Bundle.main.infoDictionary?["TeamIdentifierHint"] as? String) ?? currentTeam ?? ""
         let text = "anchor apple generic and identifier \"com.gourneau.InputParty\" and certificate leaf[subject.OU] = \"\(team)\""
         var requirement: SecRequirement?
         guard !team.isEmpty, SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess else { return false }
@@ -263,25 +263,30 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     /// This app's own signing team, so updates must come from the same developer.
-    private static func currentTeam() -> String? {
+    /// (Read at launch, as the app can be moved while it runs.)
+    static let currentTeam: String? = {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &code) == errSecSuccess, let code else { return nil }
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
               let dict = info as? [String: Any] else { return nil }
         return dict[kSecCodeInfoTeamIdentifier as String] as? String
-    }
+    }()
 
     /// Quit, and open `app` once we're really gone. (Opening it any sooner only brings
     /// the copy that's quitting to the front, and letting go of the dongle takes a moment.)
-    static func relaunch(_ app: URL) {
+    /// If `app` can't be opened where it was (macOS's temporary copy can be gone by then),
+    /// any copy of it macOS knows about will do. False if it couldn't even begin.
+    @discardableResult
+    static func relaunch(_ app: URL) -> Bool {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", """
             n=0; while /bin/kill -0 "$1" 2>/dev/null && [ $n -lt 150 ]; do sleep 0.1; n=$((n+1)); done
-            sleep 0.3; /usr/bin/open "$0"
-            """, app.path, String(ProcessInfo.processInfo.processIdentifier)]
-        do { try p.run() } catch { return }   // don't quit with nothing to bring us back
+            sleep 0.3; /usr/bin/open "$0" || { sleep 1; /usr/bin/open "$0"; } || /usr/bin/open -b "$2"
+            """, app.path, String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundleIdentifier ?? "com.gourneau.InputParty"]
+        do { try p.run() } catch { return false }   // don't quit with nothing to bring us back
         NSApp.terminate(nil)
+        return true
     }
 }

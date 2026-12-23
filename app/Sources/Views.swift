@@ -30,8 +30,8 @@ enum Pane: String, CaseIterable, Identifiable {
     }
     var symbol: String {
         switch self {
-        case .overview: "gamecontroller"
-        case .controller: "cube.transparent"
+        case .overview: "house"
+        case .controller: "gamecontroller"
         case .scrolling: "arrow.up.and.down"
         case .acceleration: "gauge.with.dots.needle.67percent"
         case .modeButton: "square.3.layers.3d"
@@ -101,10 +101,10 @@ struct SidebarMaterial: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
-/// Status in one line, shared by the panes and the menu.
+/// Status in one line for the Overview: the layer, or what's in the way. (The menu says the
+/// same about trouble, and otherwise what's connected.)
 func statusText(_ live: Live) -> (String, Color) {
-    if !live.ready { return ("Needs setup", .orange) }
-    if !live.connected && !live.padsInUse { return ("Proteus not connected", .secondary) }
+    if let trouble = live.trouble { return (trouble, live.ready ? .secondary : .orange) }
     if live.controllerAsleep { return ("Proteus asleep", .secondary) }
     if live.testing { return ("Testing buttons", .orange) }
     if let app = live.standingAside { return ("Off in \(Apps.name(app))", .secondary) }
@@ -129,16 +129,15 @@ struct OverviewPane: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .glassEffect(.regular, in: .capsule)
-                    ControllerChips()   // what's connected: the Proteus (mode, battery) and other gamepads
-                    // Controller (Xbox) mode has its own mode button.
-                    // The mode button of the mode the dongle is in; with no dongle we don't know which.
-                    SwitchHint(trigger: live.hidConnected || live.usbProducts.contains(proteusHIDProduct) ? prefs.trigger
-                                      : live.gipOpen || live.usbProducts.contains(proteusGIPProduct) ? prefs.gipTrigger : nil,
-                               behavior: prefs.behavior)
+                    ControllerChips()   // what's connected
+                    // A Proteus in HID mode has a mode button of its own; everything else shares one.
+                    SwitchHint(trigger: live.modeButton,
+                               behavior: prefs.behavior, stick: live.stickName)
                         .padding(.top, 4)
                 }
 
-                ConnectionCard(openSetup: openSetup)
+                // (With nothing but gamepads in use, the chips above say it all.)
+                if live.proteusHere || !live.padsInUse || !live.ready { ConnectionCard(openSetup: openSetup) }
 
                 StickCard()
 
@@ -153,9 +152,6 @@ struct OverviewPane: View {
                         }
                         .buttonStyle(.glassProminent)
                         .disabled(prefs.layers.count < 2)
-                        if !live.ready {
-                            Button("Finish Setup…", action: openSetup).buttonStyle(.glass)
-                        }
                     }
                     .controlSize(.large)
                 }
@@ -222,9 +218,11 @@ struct StickCard: View {
                 Metric(title: "Scroll speed", value: "\(Int(feed.speed))", unit: "px/s")
             }
             Metric(title: "Hold boost", value: String(format: "%.1f", feed.boost), unit: "×")
-            Text(live.connected || !feed.sticks.isEmpty
+            Text(live.connected || live.padsInUse
                  ? "Push a stick to see how it responds. In a scroll layer the page moves too."
-                 : "Plug in the wireless dongle to see the stick here.")
+                 : live.hidBlocked ? "Finish Setup to see the Proteus's stick here."
+                 : live.gamepads.last.map { "\($0.name) isn't in use. Click Use It to see its sticks here." }
+                 ?? "Connect a controller to see its sticks here.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -232,7 +230,7 @@ struct StickCard: View {
     }
 }
 
-/// What's plugged in and working: dongle (and its mode), controller, cable, permissions.
+/// What's connected and working, a controller at a time, and any permission that's missing.
 struct ConnectionCard: View {
     @ObservedObject var live = Live.shared
     var openSetup: () -> Void
@@ -244,47 +242,57 @@ struct ConnectionCard: View {
         let dongle = dongleHID || dongleGIP
         let cable = usb.contains(proteusCableProduct)
         VStack(alignment: .leading, spacing: 8) {
-            // The two ways to plug in: the wireless dongle (in either mode), and the USB cable.
+            GamepadRows()
+            if !live.proteusHere && live.gamepads.isEmpty {
+                Row(state: .off, text: live.proteusSeen
+                    ? "Plug in your Proteus's dongle, or connect any other controller by USB or Bluetooth."
+                    : "Connect a controller by USB or Bluetooth. For a Byowave Proteus, plug in its wireless dongle.")
+            }
+            // A Proteus has two ways in: its wireless dongle (in either mode), and the USB cable.
             if dongleHID {
-                Row(state: .ok, text: "Wireless dongle plugged in, in HID mode")
+                Row(state: .ok, text: "Proteus dongle plugged in, in HID mode")
             }
             if dongleGIP {
                 if live.gipOpen {
-                    Row(state: .ok, text: "Wireless dongle plugged in, in controller (Xbox) mode. Works directly, no setup needed.")
+                    Row(state: .ok, text: "Proteus dongle plugged in, in gamepad mode")
                 } else if let error = live.gipError {
-                    Row(state: .warn, text: "Wireless dongle is in controller (Xbox) mode, but InputParty can't open it: \(error). Trying again…")
+                    Row(state: .warn, text: "The Proteus dongle is in gamepad mode, but InputParty can't open it: \(error). Trying again…")
                 } else {
-                    Row(state: .info, text: "Wireless dongle is in controller (Xbox) mode. Connecting…")
+                    Row(state: .info, text: "The Proteus dongle is in gamepad mode. Connecting…")
                 }
-            }
-            if !dongle && !cable {
-                Row(state: .off, text: "Nothing plugged in. Plug in the wireless dongle, or connect the Proteus with its USB cable.")
             }
             if cable {
                 Row(state: dongle ? .ok : .info, text: dongle
-                    ? "USB cable connected too: charging, and Byowave's configurator can reach it"
-                    : "Connected by USB cable")
+                    ? "Proteus USB cable connected too: charging, and Byowave's configurator can reach it"
+                    : "Proteus connected by USB cable")
             }
-            if live.heardInput && live.controllerActive {
-                Row(state: .ok, text: "Controller on and responding")
+            if live.hidBlocked {
+                HStack {
+                    Row(state: .warn, text: live.inputMonitoring ? "Input Monitoring is on, but InputParty can't read the Proteus yet"
+                        : "In HID mode the Proteus also needs Input Monitoring")
+                    if live.tapOn {   // (or there's a button below)
+                        Button("Finish Setup…", action: openSetup).buttonStyle(.glass).controlSize(.small)
+                    }
+                }
+            } else if live.heardInput && live.controllerActive {
+                Row(state: .ok, text: "Proteus on and responding")
             } else if live.heardInput {
-                Row(state: .off, text: "Controller quiet for a while. If it's off, press the power button (the triangle) on its power cube.")
+                Row(state: .off, text: "Proteus quiet for a while. If it's off, press the power button (the triangle) on its power cube.")
             } else if live.gipOpen && live.gipLinked {
-                Row(state: .info, text: "The dongle says a controller is connected. Move the stick or press a button to try it.")
-            } else if dongleHID || live.gipOpen {
-                Row(state: .warn, text: "Controller off or asleep. Turn it on with the power button (the triangle) on its power cube, then press any button.")
+                Row(state: .info, text: "The dongle says the Proteus is on. Move the stick or press a button to try it.")
+            } else if live.gipOpen {
+                Row(state: .warn, text: "Proteus off or asleep. Turn it on with the power button (the triangle) on its power cube, then press any button.")
+            } else if dongleHID {
+                Row(state: .info, text: "Nothing from the Proteus yet. Press any button to check it. If it's off, turn it on with the power button (the triangle) on its power cube.")
             } else if cable {
-                Row(state: .warn, text: "Over the cable the Proteus charges and talks to Byowave's configurator, but it doesn't send mouse or keyboard input. To use the stick and buttons, plug in the wireless dongle too (the cable can stay connected).")
-            } else {
-                Row(state: .off, text: "Controller: waiting for the dongle or cable")
+                Row(state: .warn, text: "Over the cable the Proteus charges and talks to Byowave's configurator, but its stick and buttons don't reach your Mac. Plug in its wireless dongle too (the cable can stay connected).")
             }
-            if (dongleHID || live.gipOpen) && !(live.heardInput && live.controllerActive) {
+            if (dongleHID && !live.hidBlocked || live.gipOpen) && !(live.heardInput && live.controllerActive) {
                 LightsGuide()
             }
-            GamepadRows()
-            if !live.ready {
+            if !live.tapOn {
                 HStack {
-                    Row(state: .warn, text: "Permissions needed")
+                    Row(state: .warn, text: live.accessibility ? "\(ControlAccess.name) isn't finished" : "InputParty needs a permission: \(ControlAccess.name)")
                     Button("Finish Setup…", action: openSetup).buttonStyle(.glass).controlSize(.small)
                 }
             }
@@ -297,21 +305,18 @@ struct ConnectionCard: View {
 
     enum State { case ok, warn, off, info }
 
-    /// Other gamepads macOS knows about that aren't in use, with a way to use them. (In
-    /// use, they're shown as chips at the top of the Overview.)
+    /// Gamepads that are connected but not in use, with a way to use them. (In use, they're
+    /// the chips at the top of the Overview.)
     struct GamepadRows: View {
         @ObservedObject var live = Live.shared
         @ObservedObject var prefs = Prefs.shared
         var body: some View {
-            if prefs.gamepadUse != .on {
-                ForEach(live.gamepads) { pad in
+            ForEach(live.gamepads) { pad in
+                if prefs.gamepadUse != .on {
                     HStack {
                         Row(state: .info, text: "\(pad.name) connected, not in use")
-                        Button("Use It") {
-                            prefs.gamepadUse = .on
-                            Engine.shared.syncGamepads()
-                        }
-                        .buttonStyle(.glass).controlSize(.small)
+                        Button("Use It") { Engine.shared.useGamepads(true) }
+                            .buttonStyle(.glass).controlSize(.small)
                     }
                 }
             }
@@ -322,7 +327,7 @@ struct ConnectionCard: View {
     struct LightsGuide: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 4) {
-                Text("The controller's lights").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("The Proteus's lights").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 light([.blue], "Blue: connected to the dongle. You're good to go.")
                 light([.red, .yellow, .green, .blue, .purple], "Rainbow: syncing modules you just added. It turns blue when they're all connected.")
                 light([.gray], "Not turning blue: a module isn't seated properly. Snap it on again.")
@@ -358,13 +363,17 @@ struct ConnectionCard: View {
     }
 }
 
-/// The first time another gamepad connects: ask whether InputParty should use it.
+/// The first time a gamepad connects: ask whether InputParty should use it.
 enum GamepadPrompt {
     static func ask(name: String) -> Bool {
         NSApp.activate()
         let a = NSAlert()
-        a.messageText = "Use “\(name)” with InputParty?"
-        a.informativeText = "InputParty can turn this controller into a mouse and scroller too, the same way as the Proteus: the left stick click switches layers, A clicks and B right-clicks, and your layers and remaps apply. Games still get its input as well.\n\nYou can change this any time in Settings → Controller."
+        a.messageText = "Use “\(name)” to control your Mac?"
+        let p = Prefs.shared
+        let asItComes = p.gipTrigger == .gipStickClick && (p.clicksWithAB || !p.remaps.contains { $0.from?.isGIP == true })
+        a.informativeText = (asItComes
+            ? "To start with, the left stick moves the pointer, and pressing it in switches to scrolling. A clicks and B right-clicks (Cross and Circle on a PlayStation controller). You can change all of it."
+            : "It works with the layers and button remaps you already have.") + " Games still get the controller's input too.\n\nTurn this on or off any time in Settings → Controller."
         a.addButton(withTitle: "Use It")
         a.addButton(withTitle: "Not Now")
         return a.runModal() == .alertFirstButtonReturn
@@ -402,7 +411,7 @@ enum SettingsFile {
     static func confirmReset() {
         let a = NSAlert()
         a.messageText = "Reset everything to factory settings?"
-        a.informativeText = "Your layers, button remaps, switch button and all other settings go back to how a fresh install starts. Export first if you want to keep them."
+        a.informativeText = "Your layers, button remaps, mode button and all other settings go back to how a fresh install starts. Export first if you want to keep them."
         a.addButton(withTitle: "Reset")
         a.addButton(withTitle: "Cancel")
         a.buttons.first?.hasDestructiveAction = true
@@ -505,24 +514,19 @@ struct UpdatesView: View {
 
 /// "Press the stick in to switch layers", with the key it sends.
 struct SwitchHint: View {
-    let trigger: Trigger?   // nil: no dongle plugged in, so we can't tell which mode's button
+    let trigger: Trigger
     let behavior: ButtonBehavior
+    let stick: String   // "the stick", or "the left stick"
+
     var body: some View {
         let verb = behavior == .hold ? "Hold" : "Press"
-        if let trigger { known(trigger, verb) }
-        else {
-            Text("\(verb) the stick in to switch layers (by default)")
-                .font(.callout).foregroundStyle(.secondary)
-        }
-    }
-
-    @ViewBuilder private func known(_ trigger: Trigger, _ verb: String) -> some View {
         let isDefault = trigger == .stickClick || trigger == .gipStickClick
         VStack(spacing: 2) {
             HStack(spacing: 6) {
-                Text(isDefault ? "\(verb) the stick in to switch layers" : "\(verb) \(trigger.name) to switch layers")
-                Text("(\(isDefault ? (trigger.isGIP ? "L3" : "E") : trigger.name))")
-                    .font(.system(.callout, design: .rounded).weight(.semibold))
+                Text(isDefault ? "\(verb) \(stick) in to switch layers" : "\(verb) \(trigger.name) to switch layers")
+                if isDefault {
+                    Text(trigger.isGIP ? "(L3)" : "(E)").font(.system(.callout, design: .rounded).weight(.semibold))
+                }
             }
             Text(isDefault ? "The default. Change it in Layers." : "Change it in Layers.")
                 .font(.caption)
@@ -556,7 +560,9 @@ struct ScrollingPane: View {
                 SliderRow(title: "Response curve", value: $prefs.curve, range: 1...3.5) {
                     $0 < 1.3 ? "Linear" : $0 < 2.3 ? String(format: "Gentle (%.1f)", $0) : String(format: "Precise (%.1f)", $0)
                 }
-                SliderRow(title: "Dead zone", value: $prefs.deadZone, range: 0...0.4) { "\(Int($0 * 100))%" }
+                if live.hidSeen {
+                    SliderRow(title: "Dead zone (Proteus in HID mode)", value: $prefs.deadZone, range: 0...0.4) { "\(Int($0 * 100))%" }
+                }
             } header: {
                 Text("Speed")
             } footer: {
@@ -587,45 +593,48 @@ struct ScrollingPane: View {
                 Toggle("Reverse direction", isOn: $prefs.reverse)
             }
             Section {
-                Toggle("Keep the pointer still while scrolling", isOn: $prefs.lockPointer)
+                if live.hidSeen { Toggle("Keep the pointer still while scrolling (Proteus in HID mode)", isOn: $prefs.lockPointer) }
                 Toggle("Show a scroll badge next to the pointer", isOn: $prefs.pointerBadge)
                 if prefs.pointerBadge {
                     Toggle("Glow with the scroll speed", isOn: $prefs.badgeSpeed)
                         .help("The badge shades the side you're scrolling toward, deeper the faster you go.")
                     Toggle("Hide the badge while the pointer moves", isOn: $prefs.badgeHidesOnMove)
                     if prefs.badgeHidesOnMove {
-                        Toggle("Wait for the Proteus before bringing it back", isOn: $prefs.badgeWaitsForProteus)
-                            .help("After you use another mouse, the badge stays hidden until you touch the Proteus again")
+                        Toggle("Wait for the controller before bringing it back", isOn: $prefs.badgeWaitsForProteus)
+                            .help("After you use another mouse, the badge stays hidden until you use the controller again")
                         SliderRow(title: "Then bring it back once the pointer is still for", value: $prefs.badgeReturn, range: 0.1...3) {
                             String(format: "%.1f s", $0)
                         }
                     }
                 }
                 Toggle("Hide the pointer while scrolling", isOn: $prefs.hidePointer)
-                SliderRow(title: "Fallback: other mice take over after the stick rests", value: $prefs.yieldAfter, range: 0.015...0.3) {
-                    "\(Int(($0 * 1000).rounded())) ms"
+                if live.hidSeen {
+                    SliderRow(title: "Fallback: other mice take over after the Proteus's stick rests", value: $prefs.yieldAfter, range: 0.015...0.3) {
+                        "\(Int(($0 * 1000).rounded())) ms"
+                    }
+                    .disabled(!prefs.lockPointer)
                 }
-                .disabled(!prefs.lockPointer)
             } header: {
                 Text("Pointer")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("In scroll and volume layers the pointer stays where it is, so the page under it doesn't change. Your trackpad still moves it, right away: each movement is matched to the device that made it. (The fallback delay is only used when macOS can't say which device it was, for example through Karabiner.) The badge stands in for a scroll cursor.")
-                    if live.action != .pointer, prefs.lockPointer {
+                    Text("Your mouse and trackpad keep working while you scroll with the controller. The badge stands in for a scroll cursor.")
+                    if live.hidSeen {
+                        Text("With the Proteus in HID mode, the pointer is held where it is in scroll and volume layers, so the page under it doesn't change. Your trackpad still moves it, right away: each movement is matched to the device that made it. (The fallback delay is only used when macOS can't say which device it was, for example through Karabiner.)")
+                    }
+                    if live.hidConnected, live.action != .pointer, prefs.lockPointer {
                         Text(live.pointerFrozen ? "Now: holding the Proteus's mouse, so it can't move the pointer."
                                                 : "Now: putting the pointer back on every movement (the Proteus's mouse can't be held on its own).")
                     }
                 }
             }
-            if live.gipOpen || live.usbProducts.contains(proteusGIPProduct) || live.padsInUse {
-                Section {
-                    SliderRow(title: "Pointer speed at full tilt", value: $prefs.gipPointerSpeed, range: 150...4000) { "\(Int($0)) px/s" }
-                    SliderRow(title: "Stick dead zone", value: $prefs.gipDeadZone, range: 0.03...0.35) { "\(Int(($0 * 100).rounded()))%" }
-                } header: {
-                    Text("Controller mode and gamepads")
-                } footer: {
-                    Text("With the dongle in controller (Xbox) mode, and with other gamepads, InputParty moves the pointer itself in pointer layers: the further you push, the faster it goes. The dead zone keeps a stick that rests slightly off center from drifting; it also applies to scrolling.")
-                }
+            Section {
+                SliderRow(title: "Pointer speed at full tilt", value: $prefs.gipPointerSpeed, range: 150...4000) { "\(Int($0)) px/s" }
+                SliderRow(title: "Dead zone", value: $prefs.gipDeadZone, range: 0.03...0.35) { "\(Int(($0 * 100).rounded()))%" }
+            } header: {
+                Text("Moving the pointer")
+            } footer: {
+                Text("In pointer layers, the further you push the stick, the faster the pointer goes. The dead zone ignores small movements, so a stick that rests a little off center doesn't drift. It applies to scrolling too." + (live.hidSeen ? " With the Proteus in HID mode macOS moves the pointer, so these don't apply." : ""))
             }
         }
         .formStyle(.grouped)
@@ -655,11 +664,6 @@ struct AccelerationPane: View {
 struct LayersPane: View {
     @ObservedObject var prefs = Prefs.shared
     @ObservedObject var live = Live.shared
-
-    /// Show the controller (Xbox) mode button once that mode has been seen, or it's been changed.
-    private var showGIP: Bool {
-        live.gipOpen || live.usbProducts.contains(proteusGIPProduct) || live.padsInUse || prefs.gipTrigger != .gipStickClick
-    }
 
     private func setModeButton(_ t: Trigger) {
         let set = { if t.isGIP { prefs.gipTrigger = t } else { prefs.trigger = t } }
@@ -695,9 +699,9 @@ struct LayersPane: View {
             } header: {
                 Text("Layers")
             } footer: {
-                Text("Each layer decides what the stick does, and can have its own button remaps (Settings → Buttons). The mode button steps through the layers in its cycle, in this order. Give any layer its own button to jump straight to it: While held uses the layer only while you hold the button; Switch changes to it and stays.")
+                Text("Each layer decides what the sticks do (unless you give a stick its own job in Settings → Controller), and can have its own button remaps (Settings → Buttons). The mode button steps through the layers in its cycle, in this order. Give any layer its own button to jump straight to it: While held uses the layer only while you hold the button; Switch changes to it and stays.")
             }
-            if !live.gamepads.isEmpty || prefs.linkLayers {
+            if live.namesInUse.count > 1 || prefs.linkLayers {
                 Section {
                     Toggle("Switch layers together", isOn: Binding(
                         get: { prefs.linkLayers },
@@ -713,36 +717,36 @@ struct LayersPane: View {
                 }
             }
             Section {
-                // A controller-mode press sets the controller-mode button, any other the HID one.
-                LabeledContent(showGIP ? "Button (HID mode)" : "Button") {
-                    DetectButton(id: Prefs.modeButtonID, current: prefs.trigger) { setModeButton($0) }
+                // A press on a Proteus in HID mode sets its button, any other the one for everything else.
+                LabeledContent("Button") {
+                    DetectButton(id: Prefs.gipModeButtonID, current: prefs.gipTrigger, labelWidth: 150) { setModeButton($0) }
                 }
-                if showGIP {
-                    LabeledContent("Button (controller mode)") {
-                        DetectButton(id: Prefs.gipModeButtonID, current: prefs.gipTrigger, what: "switching layers in controller mode") { setModeButton($0) }
+                if live.hidSeen {
+                    LabeledContent("Button (Proteus in HID mode)") {
+                        DetectButton(id: Prefs.modeButtonID, current: prefs.trigger, what: "switching layers with the Proteus in HID mode", labelWidth: 150) { setModeButton($0) }
                     }
                 }
                 Picker("Pressing it", selection: $prefs.behavior) {
                     Text("Goes to the next layer").tag(ButtonBehavior.toggle)
                     Text("Holds the next layer").tag(ButtonBehavior.hold)
                 }
-                if prefs.trigger != .stickClick {
+                if live.hidSeen, prefs.trigger != .stickClick {
                     HStack {
                         Spacer()
-                        Button("Use the stick click (E)") { prefs.trigger = .stickClick }.buttonStyle(.borderless)
+                        Button("Use the stick click (E) in HID mode") { prefs.trigger = .stickClick }.buttonStyle(.borderless)
                     }
                 }
-                if showGIP, prefs.gipTrigger != .gipStickClick {
+                if prefs.gipTrigger != .gipStickClick {
                     HStack {
                         Spacer()
-                        Button("Use the stick click (L3) in controller mode") { prefs.gipTrigger = .gipStickClick }
+                        Button("Use the left stick click (L3)") { prefs.gipTrigger = .gipStickClick }
                             .buttonStyle(.borderless)
                     }
                 }
             } header: {
                 Text("Mode button")
             } footer: {
-                Text("Out of the box, pressing the stick in sends E, so that's the default. To use another button, click Detect and press it. Only the Proteus's press counts. To jump straight to a layer, give it its own button above." + (showGIP ? " In controller (Xbox) mode the stick click (L3) switches layers instead; change that with its own Detect." : ""))
+                Text("Pressing the left stick in (L3) switches layers, unless you choose another button: click Detect and press it. Only a press on a controller counts, not your keyboard. To jump straight to a layer, give it its own button above." + (live.hidSeen ? " In HID mode the Proteus sends keys instead: its stick click sends E." : ""))
             }
             if prefs.layers.contains(where: { $0.stick == .volume }) {
                 Section {
@@ -916,7 +920,7 @@ struct LayerButton: View {
     }
 }
 
-/// Shows a Proteus button and lets you set it by pressing it.
+/// Shows a controller button and lets you set it by pressing it.
 struct DetectButton: View {
     let id: UUID
     let current: Trigger?
@@ -928,7 +932,7 @@ struct DetectButton: View {
     var body: some View {
         let waiting = live.learning == id
         HStack(spacing: 10) {
-            Text(waiting ? "Press a button…" : current?.name ?? "Not set")
+            Text(waiting ? "Press a button…" : current?.capName ?? "Not set")
                 .foregroundStyle(waiting ? Color.orange : current == nil ? .secondary : .primary)
                 .lineLimit(1)
                 .frame(width: labelWidth, alignment: .trailing)   // fixed, so nothing shifts while waiting
@@ -939,7 +943,8 @@ struct DetectButton: View {
             }
             .buttonStyle(.glass)
             .disabled(!live.canDetect)
-            .help(live.canDetect ? "Then press the button on the controller" : "Connect a controller first")
+            .help(live.canDetect ? "Then press the button on the controller" : !live.ready ? "Finish Setup first"
+                  : live.gamepads.last.map { "Turn on \($0.name) in Settings → Controller first" } ?? "Connect a controller first")
             .accessibilityLabel(waiting ? "Cancel" : "Detect button for \(what), now \(current?.name ?? "not set")")
         }
     }
@@ -1019,7 +1024,7 @@ struct ButtonsPane: View {
                     Text(usesHold && usesSlow ? "Holding and slow mode" : usesHold ? "Holding" : "Slow mode")
                 } footer: {
                     if usesSlow {
-                        Text("Slow mode slows the pointer and scrolling, for small targets. With the Proteus in HID mode it slows scrolling only: there, macOS moves the pointer.")
+                        Text("Slow mode slows the pointer and scrolling, for small targets." + (live.hidSeen ? " With the Proteus in HID mode it slows scrolling only, because macOS moves the pointer." : ""))
                     }
                 }
             }
@@ -1050,21 +1055,23 @@ struct ButtonsPane: View {
                         .controlSize(.small)
                 }
             } footer: {
-                Text("While one of these apps is in front, InputParty stands aside: nothing is remapped, the stick and buttons do what the Proteus itself sends (in HID mode, its plain keys and mouse), and other gamepads go straight to the app. Handy for games. In controller (Xbox) mode macOS can't read the Proteus without InputParty, so it does nothing there.")
+                Text("While one of these apps is in front, InputParty stands aside: your controller goes straight to the app, with nothing remapped. Handy for games." + (live.proteusSeen ? " In gamepad mode macOS can't read a Proteus without InputParty, so it does nothing there. In HID mode it sends its own keys and mouse." : ""))
             }
 
-            Section {
-                Toggle("Block Proteus keys that aren't remapped", isOn: $prefs.blockUnmapped)
-            } footer: {
-                Text("On: buttons you haven't remapped do nothing, so they can't type stray letters or make apps beep. Off: they send whatever the Proteus app maps them to.")
+            if live.hidSeen {
+                Section {
+                    Toggle("Block Proteus keys that aren't remapped (HID mode)", isOn: $prefs.blockUnmapped)
+                } footer: {
+                    Text("In HID mode the Proteus types keys, like a keyboard. On: buttons you haven't remapped do nothing, so they can't type stray letters or make apps beep. Off: they send whatever they're set to in Byowave's configurator.")
+                }
             }
 
             Section {
                 DisclosureGroup("Tips", isExpanded: $tipsOpen) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Each remap has options, behind the sliders button: do something else when held, repeat a key while held, or drag lock (press once to hold the mouse button down, again to let go). Slow Mode, under Mouse in the menu, slows the pointer for small targets.")
-                        Text("Mouse buttons 6–32 and F13–F20 are great for shortcuts: no real mouse or Mac keyboard sends them, so apps like dictation or launchers can use them without clashing with anything. To keep your keyboard untouched, map Proteus buttons to F13–F20 in the Proteus app and remap those here.")
-                        Text("In controller (Xbox) mode the buttons start out as A = left click, B = right click, D-pad = arrow keys and Menu = Return, and the stick click (L3) switches layers. Change or remove any of them here. Buttons with no remap do nothing.")
+                        Text("Mouse buttons 6–32 and F13–F20 are great for shortcuts: no real mouse or Mac keyboard sends them, so apps like dictation or launchers can use them without clashing with anything." + (live.hidSeen ? " With the Proteus in HID mode, map its buttons to F13–F20 in Byowave's configurator and remap those here, so your keyboard stays untouched." : ""))
+                        Text("Buttons start out as A = left click, B = right click, D-pad = arrow keys and Menu = Return, and pressing the left stick in (L3) switches layers. On a PlayStation controller those are Cross, Circle and Options. Change or remove any of them here. Buttons with no remap do nothing." + (live.hidSeen ? " A Proteus in HID mode starts with what's saved on it instead." : ""))
                     }
                     .font(.callout).foregroundStyle(.secondary)
                     .padding(.top, 4)
@@ -1139,10 +1146,11 @@ struct ButtonsPane: View {
             : "No remaps just for \(parts.joined(separator: " with ")). Broader remaps still apply."
     }
 
-    /// The Proteus, gamepads connected now, and any controller that has remaps of its own.
+    /// The Proteus if there's been one, gamepads connected now, and any controller that has
+    /// remaps of its own.
     private var controllerKeys: [String] {
         var seen = Set<String>()
-        return ([Prefs.proteusKey] + live.gamepads.map { Prefs.padKey($0.name) } + prefs.remaps.compactMap(\.controller)
+        return ((live.proteusSeen ? [Prefs.proteusKey] : []) + live.gamepads.map { Prefs.padKey($0.name) } + prefs.remaps.compactMap(\.controller)
                 + [controllerScope].compactMap { $0 })   // the one shown, even if it just disconnected
             .filter { seen.insert($0).inserted }
     }
@@ -1186,7 +1194,7 @@ struct ButtonsPane: View {
         .help("Remaps for every app, or one app's own")
     }
 
-    /// A new remap, waiting for its Proteus button right away.
+    /// A new remap, waiting for its button right away.
     private func add() {
         let new = Remap(layer: scope, app: appScope, controller: controllerScope)
         prefs.remaps.append(new)
@@ -1210,7 +1218,7 @@ struct LivePress: View {
                     .foregroundStyle(press.mapped ? .primary : .secondary)
                     .id(press.seq)
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
-                if !live.gamepads.isEmpty {   // more than one controller: say which
+                if live.namesInUse.count > 1 {   // more than one controller: say which
                     Text("on the " + Prefs.controllerName(press.source))
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -1221,9 +1229,10 @@ struct LivePress: View {
                 }
             } else {
                 Image(systemName: "hand.tap").foregroundStyle(.secondary)
-                Text(live.connected || !live.gamepads.isEmpty
-                     ? (live.gamepads.isEmpty ? "Press a Proteus button to see what it does." : "Press a button on any controller to see what it does.")
-                     : "Connect the Proteus to see its buttons here.")
+                Text(live.connected || live.padsInUse
+                     ? "Press a button on \(live.namesInUse.count > 1 ? "any" : "your") controller to see what it does."
+                     : live.gamepads.last.map { "\($0.name) is connected but not in use. Turn it on in Settings → Controller." }
+                     ?? "Connect a controller to see its buttons here.")
                     .foregroundStyle(.secondary)
                 Spacer()
             }
@@ -1235,7 +1244,7 @@ struct LivePress: View {
     }
 }
 
-/// A Proteus button, drawn like the thing you press: Xbox-coloured A/B/X/Y in
+/// A controller button, drawn like the thing you press: Xbox-coloured A/B/X/Y in
 /// controller mode, a keycap for everything else. Lights up while held.
 struct ButtonCap: View {
     let trigger: Trigger?
@@ -1314,7 +1323,8 @@ extension Trigger {
             case .dpadDown: return "D-pad ↓"
             case .dpadLeft: return "D-pad ←"
             case .dpadRight: return "D-pad →"
-            case .l3: return "L3 · stick click"
+            case .l3: return "L3 · left stick"
+            case .r3: return "R3 · right stick"
             default: return b.name
             }
         }
@@ -1323,7 +1333,7 @@ extension Trigger {
     }
 }
 
-/// One remap on one line: the Proteus button → what it does.
+/// One remap on one line: the button → what it does.
 struct RemapRow: View {
     @Binding var remap: Remap
     var delete: () -> Void
@@ -1649,7 +1659,7 @@ struct StatsPane: View {
                 }
                 .padding(.vertical, 4)
             } header: {
-                Text("Your Proteus")
+                Text("Your controllers")
             }
             Section {
                 Toggle("Keep stats", isOn: $prefs.keepStats)
@@ -1730,7 +1740,7 @@ struct IndicatorPane: View {
             }
             Section {
                 Toggle("Show the button you press", isOn: $prefs.showPresses)
-                Toggle("Xbox colors for A, B, X and Y", isOn: $prefs.pressColors)
+                Toggle("Show A, B, X and Y in color", isOn: $prefs.pressColors)
                     .disabled(!prefs.showPresses && !prefs.training)
                 Toggle("Training mode: also show what each press does", isOn: $prefs.training)
                 if prefs.training, prefs.trainingUntil > 0 {
@@ -1745,14 +1755,14 @@ struct IndicatorPane: View {
             } header: {
                 Text("Button presses")
             } footer: {
-                Text("Each press pops up next to the pointer, where the scroll badge sits, so you can see which button you hit. Training mode adds what it did (Left click, Go to Scroll…), to help you learn your layout. Off: black and white, like the menu bar.")
+                Text("Each press pops up next to the pointer, where the scroll badge sits, so you can see which button you hit. Buttons go by their Xbox names: on a PlayStation controller, Cross is A, Circle is B, Square is X and Triangle is Y. Training mode adds what each press did (Left click, Go to Scroll…), to help you learn your layout.")
             }
             Section {
                 Toggle("Tell me when a controller's battery is low", isOn: $prefs.warnBattery)
             } header: {
                 Text("Battery")
             } footer: {
-                Text("Pops up once. Works for the Proteus in gamepad mode, and for other gamepads that report their battery. The menu shows a low battery either way.")
+                Text("Pops up once, for any controller in use that reports its battery. The menu shows a low battery either way." + (Live.shared.hidSeen ? " A Proteus reports it in gamepad mode, not in HID mode." : ""))
             }
             Section {
                 Toggle("Play a sound when the layer changes", isOn: $prefs.sound)
@@ -1783,12 +1793,10 @@ struct GeneralPane: View {
                 LoginToggle()
             }
             Section {
-                if live.inputMonitoringNeeded || (live.inputMonitoring && live.hidOpen) {
-                    CheckRow(title: "Input Monitoring", ok: live.inputMonitoring && live.hidOpen)
-                } else {
-                    LabeledContent("Input Monitoring") { Text("Not needed").foregroundStyle(.secondary) }
+                CheckRow(title: ControlAccess.name, ok: live.accessibility && live.tapOn && !live.accessLimited)
+                if live.inputMonitoringNeeded {
+                    CheckRow(title: "Input Monitoring (Proteus in HID mode)", ok: live.inputMonitoring && live.hidOpen)
                 }
-                CheckRow(title: "Accessibility", ok: live.accessibility && live.tapOn)
                 CheckRow(title: "Controller connected", ok: live.connected || live.padsInUse)
                 HStack {
                     Spacer()
@@ -1797,16 +1805,18 @@ struct GeneralPane: View {
             } header: {
                 Text("Setup")
             }
-            Section {
-                LabeledContent("Full tilt", value: "\(Int(prefs.stickMax)) per report")
-                HStack {
-                    Text("Learned automatically. If the stick never reaches the edge of the preview, reset and push it all the way once.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Reset") { prefs.stickMax = 1 }
+            if live.hidSeen {
+                Section {
+                    LabeledContent("Full tilt", value: "\(Int(prefs.stickMax)) per report")
+                    HStack {
+                        Text("Learned automatically. If the stick never reaches the edge of the preview, reset and push it all the way once.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Reset") { prefs.stickMax = 1 }
+                    }
+                } header: {
+                    Text("Proteus stick range (HID mode)")
                 }
-            } header: {
-                Text("Stick range")
             }
             Section {
                 HStack {
@@ -1848,13 +1858,18 @@ struct GeneralPane: View {
 
 /// Open at login, as macOS has it (it can also be changed or refused in System Settings).
 struct LoginToggle: View {
+    static let moveFirst = "Move InputParty to Applications first. macOS is running it from a temporary copy."
+    var explains = true   // say why it's off (Setup says so itself)
     @State private var status = SMAppService.mainApp.status
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Open at login", isOn: Binding(get: { status == .enabled }, set: set))
-            if status == .requiresApproval {
+                .disabled(AppFolder.temporary)   // it would remember a copy that's about to be gone
+            if AppFolder.temporary, explains {
+                Text(Self.moveFirst).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else if status == .requiresApproval {
                 Button("Allow it in System Settings…") { SMAppService.openSystemSettingsLoginItems() }
                     .buttonStyle(.link).font(.caption)
             } else if let problem {
@@ -1969,7 +1984,7 @@ struct SetupView: View {
     @ObservedObject var prefs = Prefs.shared
     var close: () -> Void
     var openSettings: (String) -> Void = { _ in }
-    /// 0: permissions and connecting. 1: a few optional choices.
+    /// 0: the steps, a controller and its permissions. 1: a few optional choices.
     private var page: Int { get { live.setupPage } nonmutating set { live.setupPage = newValue } }
 
     var body: some View {
@@ -1989,10 +2004,11 @@ struct SetupView: View {
         .animation(.smooth, value: live.connected)
         .animation(.smooth, value: page)
         .scrollEdgeEffectStyle(.hard, for: .top)   // text scrolls under a solid bar, not into the title
-        .onChange(of: live.permissionLost) { if live.permissionLost { page = 0 } }
     }
 
-    private var allDone: Bool { live.ready && live.connected && live.heardInput }
+    private var controllerDone: Bool { live.padsInUse || (live.connected && live.heardInput) }
+    private var controlDone: Bool { live.accessibility && live.tapOn && !live.accessLimited }
+    private var allDone: Bool { controllerDone && controlDone && !live.hidBlocked }
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
@@ -2056,7 +2072,7 @@ struct SetupView: View {
                     }
                 }
                 Choice(symbol: "hand.tap", title: "Show the button you press", more: "indicator", openSettings: openSettings,
-                       detail: "A little badge by the pointer, in Xbox colors, each time you press a button.", inline: true) {
+                       detail: "A little badge by the pointer each time you press a button.", inline: true) {
                     Toggle("Show the button you press", isOn: $prefs.showPresses).labelsHidden().toggleStyle(.switch)
                 }
                 Choice(symbol: "arrow.up.and.down", title: "Scroll badge", more: "scrolling", openSettings: openSettings,
@@ -2064,7 +2080,7 @@ struct SetupView: View {
                     Toggle("Scroll badge", isOn: $prefs.pointerBadge).labelsHidden().toggleStyle(.switch)
                 }
                 Choice(symbol: "square.3.layers.3d", title: "The mode button", more: "modeButton", openSettings: openSettings,
-                       detail: "Pressing the stick in steps to the next layer (Pointer, Scroll…). Or hold it for the next layer, and let go to come back.") {
+                       detail: "Pressing \(live.modeButtonIsDefault ? live.stickName + " in" : live.modeButton.name) steps to the next layer (Pointer, Scroll…). Or hold it for the next layer, and let go to come back.") {
                     Picker("The mode button", selection: $prefs.behavior) {
                         Text("Press to Switch").tag(ButtonBehavior.toggle)
                         Text("Hold").tag(ButtonBehavior.hold)
@@ -2075,15 +2091,14 @@ struct SetupView: View {
                        detail: "A short sound when the layer changes, so you know without looking.", inline: true) {
                     Toggle("Sounds", isOn: $prefs.sound).labelsHidden().toggleStyle(.switch)
                 }
-                Choice(symbol: "gamecontroller", title: "Other gamepads", more: "controller", openSettings: openSettings,
-                       detail: "Use Xbox, PlayStation and other controllers macOS knows the same way as the Proteus. Off leaves them to games." + (live.gamepads.isEmpty ? "" : " Connected now: " + live.gamepads.map(\.name).joined(separator: ", ") + "."), inline: true) {
-                    Toggle("Other gamepads", isOn: Binding(get: { prefs.gamepadUse == .on },
-                                                           set: { prefs.gamepadUse = $0 ? .on : .off; Engine.shared.syncGamepads() }))
+                Choice(symbol: "gamecontroller", title: live.proteusHere ? "Other controllers" : "Gamepads", more: "controller", openSettings: openSettings,
+                       detail: "Use Xbox, PlayStation and other controllers macOS supports, with the same layers and buttons. Off leaves them to games." + (live.gamepads.isEmpty ? "" : " Connected now: " + live.gamepads.map(\.name).joined(separator: ", ") + "."), inline: true) {
+                    Toggle(live.proteusHere ? "Use other controllers" : "Use gamepads", isOn: Binding(get: { prefs.gamepadUse == .on }, set: { Engine.shared.useGamepads($0) }))
                         .labelsHidden().toggleStyle(.switch)
                 }
                 Choice(symbol: "power", title: "Open at login", more: "general", openSettings: openSettings,
-                       detail: "Start InputParty when you log in, so the Proteus always works.", inline: true) {
-                    LoginToggle().labelsHidden().toggleStyle(.switch)
+                       detail: AppFolder.temporary ? LoginToggle.moveFirst : "Start InputParty when you log in, so your controller always works.", inline: true) {
+                    LoginToggle(explains: false).labelsHidden().toggleStyle(.switch)
                 }
             }
             Button("Open All Settings…") { openSettings("overview") }
@@ -2091,98 +2106,213 @@ struct SetupView: View {
         }
     }
 
-    // MARK: Page 1: permissions and connecting
+    // MARK: Page 1: a controller, and what it needs
 
+    /// The controller comes first: it decides which permissions are needed. Nearly always
+    /// that's one. Input Monitoring is only for a Proteus in HID mode, and only shown then.
     private var permissionsPage: some View {
         VStack(spacing: 22) {
             VStack(spacing: 8) {
                 Text("Set Up InputParty").font(.title.weight(.semibold))
-                Text("Three steps. Each one checks itself off as you go.")
+                Text("\(live.inputMonitoringNeeded ? "Three" : "Two") steps. Each one checks itself off as you go.")
                     .foregroundStyle(.secondary)
             }
 
-            if live.permissionLost && !live.ready {
-                Label("A permission InputParty needs was turned off, so the Proteus has stopped working. Turn it back on below. If you meant to, you can quit InputParty instead.",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(14)
-                    .glassEffect(.regular.tint(.orange.opacity(0.18)), in: .rect(cornerRadius: 16))
+            if let lost = live.permissionLost {
+                notice(lost, symbol: "exclamationmark.triangle.fill", color: .orange)
+            } else if let news = live.setupNews {
+                notice(news + (allDone ? "" : " Here's what's left."), symbol: "checkmark.circle.fill", color: .green)
             }
 
             VStack(spacing: 12) {
-                Step(number: 1, done: (live.inputMonitoring && live.hidOpen) || !live.inputMonitoringNeeded,
-                     title: live.inputMonitoringNeeded || (live.inputMonitoring && live.hidOpen) ? "Allow Input Monitoring"
-                        : live.controllerModeOnly ? "Input Monitoring: not needed in controller (Xbox) mode"
-                        : "Input Monitoring: not needed for this controller",
-                     detail: "Lets InputParty read the Proteus's stick and buttons, so it can tell them apart from your keyboard and trackpad. It only listens to the Proteus, and never records or sends anything. With the dongle in controller (Xbox) mode, InputParty reads it directly and this isn't needed.") {
-                    if live.inputMonitoring && !live.hidOpen {
-                        Text("Allowed. macOS needs the app to restart to finish.").font(.callout)
-                        Button("Restart InputParty") { AppDelegate.relaunch() }.buttonStyle(.glassProminent)
-                    } else {
-                        Button("Open Input Monitoring Settings") {
-                            // Ask first: that's what adds the app to the list. Open Settings a
-                            // moment later, once the list has caught up.
-                            IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                                openPrivacy("Privacy_ListenEvent")
-                                PermissionHelper.shared.show(.inputMonitoring)
-                            }
-                        }
-                        .buttonStyle(.glassProminent)
-                        DragIntoListHelp()
-                    }
-                }
-
-                Step(number: 2, done: live.accessibility && live.tapOn, title: "Allow Accessibility",
-                     detail: "Lets InputParty move the pointer, click, scroll and press keys for you.") {
-                    Button("Open Accessibility Settings") {
-                        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-                        openPrivacy("Privacy_Accessibility")
-                        PermissionHelper.shared.show(.accessibility)
-                    }
-                    .buttonStyle(.glassProminent)
-                    DragIntoListHelp()
-                }
-
-                Step(number: 3, done: (live.connected && live.heardInput) || live.padsInUse, title: "Connect your controller",
-                     detail: "Proteus: plug in its wireless dongle. In controller (Xbox) mode it works as it is, with nothing to set up. In HID mode, set the stick to mouse in Byowave's configurator, over the charger cable. Any other gamepad: connect it by USB or Bluetooth, then turn on Other gamepads on the next page.") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        StatusLine(ok: live.connected, text: live.connected
-                                   ? (live.gipOpen && !live.hidConnected
-                                      ? "Wireless dongle plugged in, in controller (Xbox) mode. Works directly."
-                                      : "Wireless dongle plugged in")
-                                   : live.usbProducts.contains(proteusGIPProduct)
-                                   ? (live.gipError.map { "The wireless dongle is in controller (Xbox) mode, but InputParty can't open it: \($0). Trying again…" }
-                                      ?? "The wireless dongle is in controller (Xbox) mode. Connecting…")
-                                   : live.usbProducts.contains(proteusCableProduct)
-                                   ? "Connected by USB cable. That charges it and lets Byowave's configurator reach it, but the stick and buttons only reach your Mac through the wireless dongle: plug that in too."
-                                   : "Plug the wireless dongle into this Mac")
-                        StatusLine(ok: live.heardInput, text: live.heardInput ? "Controller on and responding"
-                                   : live.connected ? "Turn the controller on with the power button (the triangle) on its power cube, then press any button"
-                                   : "Then turn the controller on with its power button (the triangle)")
-                    }
-                    if live.karabinerRunning {
-                        Label("Karabiner-Elements is running. If it's set to modify the Proteus, it hides the Proteus from this app: turn off “Modify events” for it in Karabiner → Devices.",
-                              systemImage: "exclamationmark.triangle")
-                            .font(.callout).foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Button("Open Byowave's Configurator") {
-                        NSWorkspace.shared.open(URL(string: "https://proteusapp.byowave.com/proteus")!)
-                    }
-                    .buttonStyle(.glass)
-                }
+                connectStep
+                controlStep
+                if live.inputMonitoringNeeded { inputStep }
             }
 
             if allDone {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).font(.title2)
-                    Text("All set. Press the mode button to try it. Now in the \(live.layerName) layer.")
+                    Text("All set. " + tryIt).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 12)
                 .glassEffect(.regular.tint(.green.opacity(0.25)), in: .capsule)
             }
+        }
+    }
+
+    private func notice(_ text: String, symbol: String, color: Color) -> some View {
+        Label { Text(text).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol).foregroundStyle(color) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .glassEffect(.regular.tint(color.opacity(0.18)), in: .rect(cornerRadius: 16))
+    }
+
+    /// The first thing to try, in words that need no explaining while the settings are the ones it came with.
+    private var tryIt: String {
+        let next = prefs.layers.isEmpty ? nil : prefs.layers[min(Engine.shared.nextLayerIndex, prefs.layers.count - 1)]
+        if live.modeButtonIsDefault, prefs.behavior == .toggle, live.action == .pointer, next?.stick == .scroll {
+            let click = !live.onHID && prefs.clicksWithAB ? " A clicks and B right-clicks (Cross and Circle on a PlayStation controller)." : ""
+            return "Push \(live.stickName) to move the pointer, and press it in to switch to scrolling." + click
+        }
+        return "\(prefs.behavior == .hold ? "Hold" : "Press") \(live.modeButton.name) to switch layers. Now in the \(live.layerName) layer."
+    }
+
+    private var connectStep: some View {
+        Step(number: 1, done: controllerDone, title: controllerDone ? live.connectedText : "Connect your controller",
+             detail: "Connect an Xbox, PlayStation, Switch Pro, 8BitDo or other controller by USB or Bluetooth. For a Byowave Proteus, plug in its wireless dongle.") {
+            if !live.gamepads.isEmpty {
+                ForEach(live.gamepads) { pad in StatusLine(ok: true, text: "\(pad.name) is connected") }
+                HStack(spacing: 12) {
+                    Button(live.gamepads.count == 1 ? "Use It" : "Use Them") { Engine.shared.useGamepads(true) }
+                        .buttonStyle(.glassProminent)
+                    Text("Games still get its input too.").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            if live.proteusHere { proteusLines }
+            if live.gamepads.isEmpty && !live.proteusHere {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Waiting for a controller…").foregroundStyle(.secondary)
+                }
+                Button("Open Bluetooth Settings") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!)
+                }
+                .buttonStyle(.glass)
+            }
+        }
+    }
+
+    /// Where a Proteus is up to: its dongle, then the controller itself.
+    @ViewBuilder private var proteusLines: some View {
+        let usb = live.usbProducts
+        VStack(alignment: .leading, spacing: 6) {
+            if live.connected {
+                StatusLine(ok: true, text: live.gipOpen && !live.hidConnected ? "Proteus dongle plugged in, in gamepad mode" : "Proteus dongle plugged in, in HID mode")
+                StatusLine(ok: live.heardInput, text: live.heardInput ? "Proteus on and responding"
+                           : "Turn the Proteus on with the power button (the triangle) on its power cube, then press any button")
+            } else if live.hidBlocked {
+                StatusLine(ok: true, text: "Proteus dongle plugged in, in HID mode. It can be read once the steps below are done.")
+            } else if usb.contains(proteusGIPProduct) {
+                StatusLine(ok: false, text: live.gipError.map { "The Proteus dongle is plugged in, but InputParty can't open it: \($0). Trying again… If that doesn't help, quit other apps that use the Proteus, or unplug the dongle and plug it back in." }
+                           ?? "The Proteus dongle is plugged in. Connecting…")
+            } else {
+                StatusLine(ok: false, text: "The Proteus is on its USB cable. That charges it and lets Byowave's configurator reach it, but its stick and buttons only reach your Mac through the wireless dongle: plug that in too.")
+            }
+        }
+        if live.inputMonitoringNeeded && !live.hidBusy { karabinerWarning }   // (else it's in step 3)
+        if live.inputMonitoringNeeded {
+            Text("In HID mode, set the stick to mouse in Byowave's configurator, over the charger cable.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Open Byowave's Configurator") {
+                NSWorkspace.shared.open(URL(string: "https://proteusapp.byowave.com/proteus")!)
+            }
+            .buttonStyle(.glass)
+        }
+    }
+
+    @ViewBuilder private var karabinerWarning: some View {
+        if live.karabinerRunning {
+            Label("Karabiner-Elements is running. If it's set to modify the Proteus, it hides the Proteus from InputParty: turn off “Modify events” for it in Karabiner → Devices.",
+                  systemImage: "exclamationmark.triangle")
+                .font(.callout).foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var controlStep: some View {
+        Step(number: 2, done: controlDone, title: controlDone ? "\(ControlAccess.name) is on" : "Allow \(ControlAccess.name)",
+             detail: "Lets InputParty move the pointer, click, scroll and press keys for you."
+                + (ControlAccess.style == .deviceControl ? " (Older versions of macOS call it Accessibility.)" : "")
+                + (ControlAccess.style == .override ? " macOS warns about everything this permission could allow. InputParty doesn't read your files, photos or messages." : "")) {
+            if live.accessLimited {
+                Text("InputParty can only control some apps, and your controller should work in all of them. In the list, click ⓘ next to InputParty and turn on “Control Your Entire Mac and All Apps”. If you can't, take InputParty out with − and add it again.")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                Button("Open System Settings", action: openControlList).buttonStyle(.glassProminent)
+                alreadyOn(for: "control")
+            } else if live.accessibility || live.freshControl {
+                restart(for: "control", list: openControlList)
+            } else {
+                Button("Open System Settings", action: openControlList).buttonStyle(.glassProminent)
+                if ControlAccess.style == .override { OverrideSteps() } else { DragIntoListHelp() }
+                if live.restartedFor == "control" { stale }
+                if live.restartedFor == "control" || live.openedControlList { alreadyOn(for: "control") }
+            }
+        }
+    }
+
+    private var inputStep: some View {
+        Step(number: 3, done: live.hidOpen, title: live.hidOpen ? "Input Monitoring is on" : "Allow Input Monitoring for the Proteus",
+             detail: "Your Proteus is in HID mode, where it acts as a keyboard and mouse. This lets InputParty tell its stick and buttons apart from your own keyboard and trackpad. It only listens to the Proteus, and never records or sends anything. (In gamepad mode, the way it ships, it doesn't need this.)") {
+            if live.hidBusy {
+                Text("It's on, but another app seems to be using the Proteus. InputParty keeps trying.")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                karabinerWarning
+            } else if live.hidRefused || live.freshInput {
+                restart(for: "input", list: openInputList)
+            } else if live.inputMonitoring {
+                Text("It's on. Connecting to the Proteus…").font(.callout)
+            } else if !controlDone {
+                Text("Finish step 2 first. That can be enough, and then this checks itself off.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Button("Open System Settings", action: openInputList).buttonStyle(.glassProminent)
+                DragIntoListHelp()
+                Text("macOS then offers to quit and reopen InputParty. Choose Quit & Reopen, and Setup comes back to this step. If it doesn't, open InputParty from Applications.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if live.restartedFor == "input" { stale }
+                if live.restartedFor == "input" || live.openedInputList { alreadyOn(for: "input") }
+            }
+        }
+    }
+
+    /// It's on, but macOS hasn't let this running copy have it. One restart fixes that; if it
+    /// didn't, another won't either, so say what does.
+    @ViewBuilder private func restart(for permission: String, list: @escaping () -> Void) -> some View {
+        if live.restartedFor == permission {
+            Text(permission == "input"
+                 ? "It's on, but InputParty still can't read the Proteus. Unplug the dongle and plug it back in. If that doesn't help, take InputParty out of the list with − and add it again."
+                 : "It's on, but macOS still won't let InputParty use it. Take InputParty out of the list with − and add it again.")
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button("Open System Settings", action: list).buttonStyle(.glassProminent)
+                Button("Restart InputParty") { AppDelegate.relaunch(for: permission) }.buttonStyle(.glass)
+            }
+        } else {
+            Text("It's on. InputParty needs to restart to use it, and Setup opens again by itself.")
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            Button("Restart InputParty") { AppDelegate.relaunch(for: permission) }.buttonStyle(.glassProminent)
+        }
+    }
+
+    private func alreadyOn(for permission: String) -> some View {
+        HStack(spacing: 6) {
+            Text("Turned it on, and nothing changed here?").foregroundStyle(.secondary)
+            Button("Restart InputParty") { AppDelegate.relaunch(for: permission) }.buttonStyle(.link)
+        }
+        .font(.callout)
+    }
+
+    private var stale: some View {
+        Text("If InputParty is on in the list and this still isn't checked off, take it out with − and add it again.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func openControlList() {
+        ControlAccess.request()   // that's also what adds the app to the list
+        openPrivacy("Privacy_Accessibility")
+        live.openedControlList = true
+        PermissionHelper.shared.show(.accessibility)
+    }
+
+    private func openInputList() {
+        // Ask first: that's what adds the app to the list. Open Settings a moment later,
+        // once the list has caught up.
+        IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+        live.openedInputList = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            openPrivacy("Privacy_ListenEvent")
+            PermissionHelper.shared.show(.inputMonitoring)
         }
     }
 
@@ -2259,9 +2389,12 @@ struct Step<Actions: View>: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.headline)
-                Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if !done { actions }
+                if !done {
+                    Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    actions
+                }
             }
+            .frame(minHeight: 30)   // as the circle, so a finished step's title lines up with it
             Spacer(minLength: 0)
         }
         .padding(16)
@@ -2272,6 +2405,9 @@ struct Step<Actions: View>: View {
 
 
 // MARK: Controller
+
+/// Where there's no battery icon to say what "Good" is about.
+func batteryWords(_ s: String) -> String { "Battery " + (s == "OK" ? s : s.lowercased()) }
 
 /// Battery as words and an icon: a percentage over the cable, or the dongle's 0-3 level.
 func gamepadBattery(_ pad: GamepadInfo) -> (String, String)? {
@@ -2297,9 +2433,17 @@ struct ControllerPane: View {
     @ObservedObject var live = Live.shared
     @ObservedObject var prefs = Prefs.shared
 
-    /// The Proteus, then each gamepad connected now (one per name: settings go by name).
+    private var proteusState: String {
+        if live.hidBlocked { return "Needs setup" }
+        if live.connected { return [live.modeName, batteryText(live).map { batteryWords($0.0) }].compactMap { $0 }.joined(separator: " · ") }
+        if live.inputMonitoringNeeded || live.usbProducts.contains(proteusGIPProduct) { return live.gipError == nil ? "Connecting…" : "Can't open its dongle" }
+        return "On its USB cable. Plug in its dongle to use it."
+    }
+
+    /// The Proteus if there's been one, then each gamepad connected now (one per name:
+    /// settings go by name).
     private var stickControllers: [(key: String, name: String, symbol: String)] {
-        var list = [(key: Prefs.proteusKey, name: "Proteus", symbol: "cube.transparent")]
+        var list = live.proteusSeen ? [(key: Prefs.proteusKey, name: "Proteus", symbol: "cube.transparent")] : []
         for pad in live.gamepads where !list.contains(where: { $0.key == Prefs.padKey(pad.name) }) {
             list.append((Prefs.padKey(pad.name), pad.name, "gamecontroller"))
         }
@@ -2310,6 +2454,44 @@ struct ControllerPane: View {
 
     var body: some View {
         Form {
+            Section {
+                if live.proteusHere {
+                    LabeledContent {
+                        Text(proteusState).foregroundStyle(.secondary)
+                    } label: { Label("Proteus", systemImage: "cube.transparent") }
+                }
+                ForEach(live.gamepads) { pad in
+                    LabeledContent {
+                        if prefs.gamepadUse != .on { Text("Not in use").foregroundStyle(.secondary) }
+                        else if let (words, icon) = gamepadBattery(pad) { Label(words, systemImage: icon) }
+                        else { Text("Connected").foregroundStyle(.secondary) }
+                    } label: { Label(pad.name, systemImage: "gamecontroller") }
+                }
+                if !live.proteusHere && live.gamepads.isEmpty {
+                    Text("No controller connected").foregroundStyle(.secondary)
+                }
+                Toggle("Use Xbox, PlayStation and other controllers", isOn: Binding(
+                    get: { prefs.gamepadUse == .on }, set: { Engine.shared.useGamepads($0) }))
+            } header: {
+                Text("Connected")
+            } footer: {
+                Text("Works with Xbox, PlayStation, Switch Pro, 8BitDo and other controllers macOS supports, over USB or Bluetooth. Games still get the controller's input too, so turn this off if it gets in the way while you play." + (live.proteusSeen ? " A Proteus works either way." : ""))
+            }
+
+            // Sticks: one section per controller, each with its own setting.
+            ForEach(stickControllers, id: \.key) { c in
+                Section {
+                    StickJobsEditor(key: c.key)
+                } header: {
+                    Label("Sticks · \(c.name)", systemImage: c.symbol)
+                } footer: {
+                    if c.key == stickControllers.last?.key {
+                        Text("Each controller has its own setting. A stick that follows the layer does what the layer says (Pointer, Scroll…), and the mode button switches it; give a stick its own job and it always does that. With one stick on the pointer and the other scrolling, you can do both at once." + (live.hidSeen ? " In HID mode the Proteus has one stick, which always follows the layer." : ""))
+                    }
+                }
+            }
+
+            if live.proteusSeen {
             Section {
                 LabeledContent("Mode") {
                     if let mode = live.modeName {
@@ -2330,42 +2512,9 @@ struct ControllerPane: View {
                     Text(live.cable != nil ? "Connected" : "Not connected").foregroundStyle(live.cable != nil ? .primary : .secondary)
                 }
             } header: {
-                Text("Connection")
+                Label("Proteus", systemImage: "cube.transparent")
             } footer: {
-                Text("Gamepad mode is how the Proteus ships, and works with no setup. In HID mode it acts as a keyboard and mouse, using the mappings saved on it. In gamepad mode the dongle reports the battery as a rough level; with the USB cable plugged in you see the percentage.")
-            }
-
-            // Sticks: one section per controller, each with its own setting.
-            ForEach(stickControllers, id: \.key) { c in
-                Section {
-                    StickJobsEditor(key: c.key)
-                } header: {
-                    Label("Sticks · \(c.name)", systemImage: c.symbol)
-                } footer: {
-                    if c.key == stickControllers.last?.key {
-                        Text("Each controller has its own setting. A stick that follows the layer does what the layer says (Pointer, Scroll…), and the mode button switches it; give a stick its own job and it always does that. With one stick on the pointer and the other scrolling, you can do both at once. In HID mode the Proteus has one stick, which always follows the layer.")
-                    }
-                }
-            }
-
-            Section {
-                Toggle("Use other gamepads", isOn: Binding(
-                    get: { prefs.gamepadUse == .on },
-                    set: { prefs.gamepadUse = $0 ? .on : .off; Engine.shared.syncGamepads() }))
-                if live.gamepads.isEmpty {
-                    Text("No other gamepads connected").foregroundStyle(.secondary)
-                } else {
-                    ForEach(live.gamepads) { pad in
-                        LabeledContent(pad.name) {
-                            if let (words, icon) = gamepadBattery(pad) { Label(words, systemImage: icon) }
-                            else { Text("Connected").foregroundStyle(.secondary) }
-                        }
-                    }
-                }
-            } header: {
-                Text("Other gamepads")
-            } footer: {
-                Text("Xbox, PlayStation, Switch Pro and other controllers macOS supports, over USB or Bluetooth, can work like the Proteus in gamepad mode: same layers and remaps, the left stick click switches layers, A clicks and B right-clicks. On a PlayStation controller, Cross is A and Circle is B. Games still get their input too, so turn this off if it gets in the way while you play. The Proteus works either way.")
+                Text("Gamepad mode (Byowave calls it Xbox) is how the Proteus ships, and works with no setup. In HID mode it acts as a keyboard and mouse, using the mappings saved on it. In gamepad mode the dongle reports the battery as a rough level; with the USB cable plugged in you see the percentage.")
             }
 
             Section {
@@ -2378,7 +2527,7 @@ struct ControllerPane: View {
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Your build")
+                Text("Proteus build")
             } footer: {
                 if let cable = live.cable, cable.complete {
                     Text("Read from the controller: each block and where it's attached. Snap blocks on or off and this updates. Firmware \(cable.firmware).")
@@ -2408,13 +2557,21 @@ struct ControllerPane: View {
                     }
                 }
             } header: {
-                Text("Light")
+                Text("Proteus light")
             } footer: {
                 Text(live.cable == nil
                      ? "Needs the USB cable: the color is set over it. (In gamepad mode the dongle can't change the light.)"
                      : "Changes the light on the controller's blocks right away. The power cube's own ring shows whether it's connected, so it stays blue.")
             }
             .disabled(live.cable?.complete != true)
+            } else {
+                Section {
+                    Label("Have one? Plug in its wireless dongle or its USB cable. InputParty supports it directly: its battery, its blocks and its light show up here.", systemImage: "cube.transparent")
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Byowave Proteus")
+                }
+            }
         }
         .formStyle(.grouped)
         .onAppear { loadLight() }
@@ -2582,22 +2739,19 @@ struct StickJobsEditor: View {
     }
 }
 
-/// The controllers connected now, as chips: the Proteus and any other gamepads, whether
+/// The controllers connected now, as chips: a Proteus and any gamepads, whether
 /// each is working, and what its sticks do. Click one for the Controller page.
 struct ControllerChips: View {
     @ObservedObject var live = Live.shared
     @ObservedObject var prefs = Prefs.shared
 
     var body: some View {
-        let usb = live.usbProducts
-        let proteus = live.connected || usb.contains(proteusHIDProduct) || usb.contains(proteusGIPProduct) || usb.contains(proteusCableProduct)
         HStack(spacing: 10) {
-            if proteus {
+            if live.proteusHere {
                 // The dongle says which mode it's in. In HID mode it can't say whether the
                 // controller is on: we only know once a press or a push comes through.
-                let quietHID = live.hidConnected && !live.gipOpen && !live.heardInput
-                var detail: [String] { [live.modeName.map { quietHID ? $0 + ", controller not heard yet" : $0 },
-                                        batteryText(live)?.0].compactMap { $0 } }
+                var detail: [String] { [live.hidBlocked ? (live.inputMonitoring ? "Can't be read yet" : "Needs Input Monitoring") : live.modeName.map { live.waitingForInput ? $0 + ", not heard yet" : $0 },
+                                        batteryText(live).map { batteryWords($0.0) }].compactMap { $0 } }
                 chip(symbol: "cube.transparent", name: "Proteus",
                      detail: (detail + [prefs.jobs(Prefs.proteusKey).summary].compactMap { $0 }).joined(separator: " · "),
                      state: live.controllerAsleep ? .asleep : live.heardInput ? .working : .waiting)
@@ -2605,7 +2759,7 @@ struct ControllerChips: View {
             ForEach(live.gamepads) { pad in
                 let inUse = prefs.gamepadUse == .on
                 chip(symbol: "gamecontroller.fill", name: pad.name,
-                     detail: ([inUse ? nil : "Not in use", gamepadBattery(pad)?.0, prefs.jobs(Prefs.padKey(pad.name)).summary]
+                     detail: ([inUse ? nil : "Not in use", gamepadBattery(pad).map { batteryWords($0.0) }, prefs.jobs(Prefs.padKey(pad.name)).summary]
                         .compactMap { $0 }).joined(separator: " · "),
                      state: inUse ? .working : .off)
             }

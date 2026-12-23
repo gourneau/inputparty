@@ -82,9 +82,9 @@ Here's a normal minute at my Mac. I point at a text box, click, press the button
 
 ## Remixing the software: my Mac app
 
-**[InputParty](https://gourneau.github.io/inputparty/)** is a menu bar app (signed and notarized for macOS 26+) that adds thumbstick scrolling, custom layers, and full button remapping. It started with the Proteus, and now it works with my other controllers too. I built it with Anthropic's [Claude Code](https://claude.com/claude-code), and I'm proud of how it turned out. There are no drivers to install, just one or two standard macOS permissions that the app walks you through.
+**[InputParty](https://gourneau.github.io/inputparty/)** is a menu bar app (signed and notarized for macOS 26+) that adds thumbstick scrolling, custom layers, and full button remapping. It started with the Proteus, and now it works with my other controllers too. I built it with Anthropic's [Claude Code](https://claude.com/claude-code), and I'm proud of how it turned out. There are no drivers to install, just one standard macOS permission that the app walks you through (two, if you use a Proteus in HID mode).
 
-It works with the Proteus straight out of the box. It reads the default gamepad mode directly: plug in the dongle, grant Accessibility, done. No Byowave account, no configurator, and no settings to change. HID mode works too, and the app shows which mode the controller is in.
+It works with the Proteus straight out of the box. It reads the default gamepad mode directly: plug in the dongle, give the app its one permission, done. No Byowave account, no configurator, and no settings to change. HID mode works too, and the app shows which mode the controller is in.
 
 - **Layers.** One button cycles through layers (or holds the next one), and each layer decides what the stick does: move the pointer, scroll, adjust volume, switch apps and windows, or move between Spaces. Layers can also sit outside the cycle on their own hold or press button, and each one can carry its own button mappings.
 - **Scrolling that matches your thumb.** Nudge the stick and the page creeps. Push it to the edge and it flies, picking up speed the longer you hold it. It runs in step with your display's refresh rate, with Smooth wheel, Trackpad, or Classic wheel styles, optional glide, and a small Liquid Glass scroll badge. Pointer lock hands right back to your regular mouse or trackpad. Several of these scrolling ideas are borrowed (and credited) from [Mac Mouse Fix](https://github.com/noah-nuebling/mac-mouse-fix).
@@ -95,11 +95,11 @@ It works with the Proteus straight out of the box. It reads the default gamepad 
 
 ![Layers in InputParty](docs/settings-layers.png)
 
-The **Controller** page shows your battery: a rough level wirelessly in gamepad mode, or a percentage when plugged in over USB. While plugged in, it also reads your build straight from the controller, block by block, and lets you change the light color. The light can't be changed over the dongle, and the power cube's ring stays blue to show it's connected.
+The Proteus gets extra care on the **Controller** page. It shows the battery: a rough level wirelessly in gamepad mode, or a percentage when plugged in over USB. While plugged in, it also reads your build straight from the controller, block by block, and lets you change the light color. The light can't be changed over the dongle, and the power cube's ring stays blue to show it's connected.
 
 ![The Controller page in InputParty, showing the build read from the controller](docs/settings-controller.png)
 
-It isn't only for the Proteus anymore. Xbox, PlayStation, and Switch Pro controllers work too, along with other standard gamepads macOS supports over USB or Bluetooth. I didn't set out to make a general controller app, but once the Proteus's Xbox mode worked, the rest were a small step. InputParty asks the first time you connect one. Each controller keeps its own layer, so you can scroll with one while you point with another.
+You don't need a Proteus to use it. Xbox, PlayStation, and Switch Pro controllers work too, along with other standard gamepads macOS supports over USB or Bluetooth. I didn't set out to make a general controller app, but once the Proteus's Xbox mode worked, the rest were a small step. Connect one, click Use It, and it works. Each controller keeps its own layer, so you can scroll with one while you point with another.
 
 ![Stats in InputParty](docs/settings-stats.png)
 

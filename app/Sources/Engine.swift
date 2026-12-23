@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Joshua Gourneau
 //
-// Reads the Proteus, turns its stick into scrolling (or volume) while the mode is
-// on, and handles its buttons: the mode button, plus any button remaps.
+// Takes what every controller sends, turns its sticks into pointer motion, scrolling or
+// volume, and handles its buttons: the mode button, plus any button remaps.
 //
-// Two standard permissions, no driver or system extension:
-//   Input Monitoring  IOHIDManager reads the Proteus's own reports, which tells us
-//                     which key presses and pointer motion came from the Proteus.
-//   Accessibility     a CGEventTap drops those events, and we post scroll events.
+// Controllers come in three ways:
+//   Gamepads.swift       any gamepad macOS supports.
+//   GIPController.swift  a Proteus in gamepad (Xbox) mode, read over USB directly.
+//   This file            a Proteus in HID mode, where it acts as a keyboard and mouse.
 //
-// Scrolling is analog. The Proteus sends stick-as-mouse movement, where a bigger
-// movement per report means the stick is pushed further. We normalise that to
-// 0...1 "tilt" (learning the largest value we see), and a 120 Hz timer turns tilt
-// into a smooth scroll speed: dead zone, then a response curve, then a boost that
-// builds up while the stick is held at full tilt.
+// Standard permissions, no driver or system extension:
+//   Accessibility     (ControlAccess: macOS 27 renamed it.) For every controller: we post
+//                     the pointer motion, clicks, keys and scrolling. In HID mode a
+//                     CGEventTap also drops what the Proteus sent.
+//   Input Monitoring  only for a Proteus in HID mode: IOHIDManager reads its own reports,
+//                     which tells us which key presses and motion came from it.
 //
-// The dongle can also be in controller (Xbox) mode. Then there are no HID reports
-// and nothing for the system to deliver: GIPController.swift reads it directly, its
-// sticks are absolute, and in pointer layers we move the pointer ourselves.
+// Scrolling is analog. A stick's tilt is 0...1 (in HID mode the Proteus sends movement,
+// bigger the further you push, and we learn the largest value we see), and a loop
+// in step with the display (FrameClock) turns tilt into a smooth scroll speed: dead zone, then a response curve, then a boost
+// that builds up while the stick is held at full tilt.
 
 import AppKit
 import IOKit
@@ -90,6 +92,7 @@ final class Engine {
 
     /// A controller was used: the windows, badge and pointer handling follow its layer.
     private func focus(on source: String) {
+        focusUsed = true
         guard source != focus else { return }
         let before = layer.id
         focus = source
@@ -101,7 +104,7 @@ final class Engine {
     /// The stick moved, rather than a button: that takes over only once the controller in
     /// use is at rest. Otherwise two sticks pushed at once would trade places every report.
     private func stickFocus(on source: String, now: Double) {
-        if source == focus { focusPushed = now; return }
+        if source == focus { focusPushed = now; focusUsed = true; return }
         let pushed = gipStates.contains { id, s in   // a stick held still sends nothing new
             key(id) == focus && max(hypot(Double(s.leftX), Double(s.leftY)), hypot(Double(s.rightX), Double(s.rightY))) / 32767
                 > max(prefs.gipDeadZone, 0.3)
@@ -352,20 +355,33 @@ final class Engine {
 
     func refresh() {
         if demo {
-            let allowed = !UserDefaults.standard.bool(forKey: "demoNotAllowed")   // for Setup's steps
-            live.set(\.inputMonitoring, allowed); live.set(\.accessibility, allowed)
-            live.set(\.hidOpen, true); live.set(\.tapOn, true)
-            live.set(\.connected, true); live.set(\.heardInput, true); live.set(\.controllerActive, true)
-            if UserDefaults.standard.bool(forKey: "demoHID") {
+            // Setup's steps: -demoNotAllowed YES, or -demoControl YES / -demoInput YES for just one.
+            let d = UserDefaults.standard, all = !d.bool(forKey: "demoNotAllowed")
+            let input = all || d.bool(forKey: "demoInput"), control = all || d.bool(forKey: "demoControl")
+            live.set(\.inputMonitoring, input); live.set(\.accessibility, control)
+            live.set(\.tapOn, control); live.set(\.hidOpen, input && Demo.hid && !d.bool(forKey: "demoRefused") && !d.bool(forKey: "demoBusy"))
+            live.set(\.hidRefused, input && d.bool(forKey: "demoRefused")); live.set(\.hidBusy, input && d.bool(forKey: "demoBusy"))
+            if Demo.pads || Demo.none {
+                live.set(\.layerSource, Prefs.padKey("Xbox Wireless Controller"))
+                live.set(\.gamepads, Demo.none ? [] : [GamepadInfo(id: 1 << 62, name: "Xbox Wireless Controller", battery: 2)])
+                feed.set(\.stick, .zero); feed.set(\.speed, live.padsInUse ? 1240 : 0); feed.set(\.boost, live.padsInUse ? 1.6 : 1)
+                feed.set(\.sticks, !live.padsInUse ? [] : [
+                    LiveStick(id: "pad:Xbox Wireless Controller|L", controller: "Xbox Wireless Controller", left: true, point: CGPoint(x: 0.1, y: -0.8), job: nil),
+                    LiveStick(id: "pad:Xbox Wireless Controller|R", controller: "Xbox Wireless Controller", left: false, point: CGPoint(x: 0, y: 0), job: nil)])
+                return
+            }
+            if Demo.hid {
                 live.set(\.usbProducts, [proteusHIDProduct])
+                live.set(\.connected, live.hidOpen); live.set(\.hidConnected, live.hidOpen)
+                live.set(\.heardInput, live.hidOpen); live.set(\.controllerActive, live.hidOpen)
             } else {   // as the Proteus ships, and on its USB cable too
-                live.set(\.hidOpen, false); live.set(\.connected, true)
+                live.set(\.connected, true); live.set(\.heardInput, true); live.set(\.controllerActive, true)
                 live.set(\.usbProducts, [proteusGIPProduct])
                 live.set(\.gipOpen, true); live.set(\.gipLinked, true); live.set(\.gipBattery, 2)
                 live.set(\.cable, .demo)
             }
             feed.set(\.stick, CGPoint(x: 0.18, y: -0.72)); feed.set(\.speed, 1240); feed.set(\.boost, 1.6)
-            live.set(\.gamepads, [GamepadInfo(id: 1 << 62, name: "Pro Controller", battery: 2)])
+            live.set(\.gamepads, Demo.hid ? [] : [GamepadInfo(id: 1 << 62, name: "Pro Controller", battery: 2)])
             if UserDefaults.standard.bool(forKey: "demoSticks") {
                 feed.set(\.sticks, [
                     LiveStick(id: "proteus|L", controller: "Proteus", left: true, point: CGPoint(x: 0.1, y: -0.8), job: nil),
@@ -375,7 +391,7 @@ final class Engine {
             return
         }
         let inputOK = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
-        let axOK = AXIsProcessTrusted()
+        let control = ControlAccess.check(), axOK = control.on
         live.set(\.inputMonitoring, inputOK)
         live.set(\.usbProducts, Engine.byowaveUSBProducts())
         live.set(\.controllerActive, CACurrentMediaTime() - lastActivity < 60)
@@ -383,6 +399,8 @@ final class Engine {
             $0.bundleIdentifier?.hasPrefix("org.pqrs.Karabiner") == true
         })
         live.set(\.accessibility, axOK)
+        live.set(\.accessLimited, axOK && !control.everyApp)
+        live.rememberProteus()
         if !gipStarted {   // neither needs a permission
             gipStarted = true
             startGIP()
@@ -394,7 +412,9 @@ final class Engine {
         prefs.expireTraining()
         // A permission turned off in System Settings while we run: let go of what it gave
         // us, so turning it back on starts clean (and Setup can say what's missing).
-        if !axOK, let t = tap {
+        // (Allowed for only some apps, the tap hears nothing from the rest: that's no better.)
+        let mayControl = axOK && control.everyApp
+        if !mayControl, let t = tap {
             CFMachPortInvalidate(t)
             tap = nil
         }
@@ -407,11 +427,15 @@ final class Engine {
             devices = 0
             releaseHeld { !$0.trigger.isGIP }
         }
-        if manager == nil, inputOK { openHID() }
-        if tap == nil, axOK { installTap() }
-        if let tap, axOK, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
+        if !inputOK || !live.usbProducts.contains(proteusHIDProduct) { hidRefusals = 0; hidError = kIOReturnSuccess }   // plugged in again: start over
+        if manager == nil, inputOK, hidRefusals < 2 { openHID() }
+        live.set(\.hidRefused, hidRefusals >= 2)
+        live.set(\.hidBusy, manager == nil && hidError != kIOReturnSuccess && hidError != kIOReturnNotPermitted)
+        if tap == nil, mayControl { installTap() }
+        if let tap, mayControl, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
         live.set(\.hidOpen, manager != nil)
-        live.set(\.tapOn, tap != nil && axOK)
+        live.set(\.tapOn, tap != nil && mayControl)
+        focusSomething()
         // Its display went to sleep or was unplugged, and the clock with it: start it on another.
         if clock.running, CACurrentMediaTime() - lastTick > 1 { restartClock() }
     }
@@ -452,8 +476,9 @@ final class Engine {
         IOHIDManagerSetDeviceMatching(m, [kIOHIDVendorIDKey: byowaveVendor,
                                           kIOHIDProductIDKey: proteusHIDProduct] as CFDictionary)
         let me = Unmanaged.passUnretained(self).toOpaque()
-        IOHIDManagerRegisterDeviceMatchingCallback(m, { ctx, _, _, device in
+        IOHIDManagerRegisterDeviceMatchingCallback(m, { ctx, result, _, device in
             let engine = Unmanaged<Engine>.fromOpaque(ctx!).takeUnretainedValue()
+            if result == kIOReturnNotPermitted { engine.hidWasRefused(); return }
             if Engine.isPointerOnly(device) { engine.pointerDevices.append(device) }
             engine.devices += 1
         }, me)
@@ -470,10 +495,34 @@ final class Engine {
             Unmanaged<Engine>.fromOpaque(ctx!).takeUnretainedValue().hidValue(value)
         }, me)
         IOHIDManagerScheduleWithRunLoop(m, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
-        if IOHIDManagerOpen(m, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess {
+        let result = IOHIDManagerOpen(m, IOOptionBits(kIOHIDOptionsTypeNone))
+        if result == kIOReturnSuccess {
             manager = m
         } else {
+            // Only a refusal needs a restart. Anything else (another app has it, say) can clear up
+            // by itself, so go on trying, once a second.
+            if result == kIOReturnNotPermitted { hidRefusals += 1 }
+            if result != hidError { appLog.error("Can't open the Proteus in HID mode: 0x\(String(UInt32(bitPattern: result), radix: 16), privacy: .public)") }
+            hidError = result
             IOHIDManagerUnscheduleFromRunLoop(m, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        }
+    }
+
+    /// Times macOS has turned us away from the dongle although Input Monitoring reads as on.
+    /// It gets one more try with a new manager (the old one remembers the refusal); after
+    /// that it takes a restart, which Setup offers.
+    private var hidRefusals = 0
+    private var hidError = kIOReturnSuccess   // the last one logged
+    private func hidWasRefused() {
+        DispatchQueue.main.async {   // not from inside the manager's own callback
+            guard let m = self.manager else { return }
+            self.hidRefusals += 1
+            appLog.error("macOS refused the Proteus's HID device (\(self.hidRefusals, privacy: .public))")
+            IOHIDManagerUnscheduleFromRunLoop(m, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            IOHIDManagerClose(m, IOOptionBits(kIOHIDOptionsTypeNone))
+            self.manager = nil
+            self.pointerDevices.removeAll()
+            self.devices = 0
         }
     }
 
@@ -557,7 +606,30 @@ final class Engine {
         guard pads.inUse != use else { return }
         pads.inUse = use
         if use, !live.gamepads.isEmpty { prefs.addControllerDefaults() }
+        focusSomething()
         updateFreeze()
+    }
+
+    /// Use the gamepads macOS supports, or leave them to games.
+    func useGamepads(_ on: Bool) {
+        prefs.gamepadUse = on ? .on : .off
+        syncGamepads()
+    }
+
+    private var focusUsed = false   // some controller has been used since launch
+
+    /// The windows and the menu follow the controller used last. Until one has been, follow
+    /// one that's here: a Proteus that's working (or about to), then a gamepad in use. (Not
+    /// after that: a controller napping shouldn't move the menu, the badge or the pointer
+    /// over to another one by itself.)
+    private func focusSomething() {
+        guard !focusUsed else { return }
+        let usb = live.usbProducts
+        let proteus = devices > 0 || (gipDongles > 0 && !live.gipAsleep)
+            || (usb.contains(proteusGIPProduct) && gipDongles == 0 && live.gipError == nil)
+            || (usb.contains(proteusHIDProduct) && live.inputMonitoring && hidRefusals < 2)
+        let here = (proteus ? [Prefs.proteusKey] : []) + (padsInUse > 0 ? live.gamepads.map { Prefs.padKey($0.name) } : [])
+        if let first = here.first, !here.contains(focus) { focus(on: first); focusUsed = false }
     }
 
     private func padsChanged(_ list: [GamepadInfo]) {
@@ -565,12 +637,13 @@ final class Engine {
         padKeys = Dictionary(list.map { ($0.id, Prefs.padKey($0.name)) }, uniquingKeysWith: { a, _ in a })
         live.set(\.gamepads, list)
         if pads.inUse, grew { prefs.addControllerDefaults() }
+        focusSomething()
         warnAboutBatteries()
         updateFreeze()
         if grew { askAboutGamepads() }
     }
 
-    /// Setup is open: it has its own "Other gamepads" choice, so don't pop a question over it.
+    /// Setup is open: it has its own "Use It" button, so don't pop a question over it.
     /// When it closes, askAboutGamepads() runs again.
     var holdGamepadQuestion = false
 
@@ -635,7 +708,7 @@ final class Engine {
         warnAboutBatteries()
         if !open.isEmpty {
             prefs.addControllerDefaults()
-            UserDefaults.standard.set(true, forKey: "gipWorked")   // so Setup doesn't insist on Input Monitoring
+            live.rememberProteus()
         }
     }
 
@@ -1187,7 +1260,7 @@ final class Engine {
         var speed = 0.0, boost = 1.0, level = 0.0   // level: 0...1 of the curve, for the badge's ring
         var targetX = 0.0, targetY = 0.0   // scroll speed the stick asks for, px/s
         // An absolute stick rests a little off center, so it gets at least its own dead zone.
-        let dz = min(useGIP ? max(prefs.deadZone, prefs.gipDeadZone) : prefs.deadZone, 0.9)
+        let dz = min(useGIP ? prefs.gipDeadZone : prefs.deadZone, 0.9)
         if tilt > dz {
             let t = (min(tilt, 1) - dz) / (1 - dz)
             if prefs.boost, tilt >= prefs.boostThreshold { holdTime += dt } else { holdTime = max(0, holdTime - dt * 4) }

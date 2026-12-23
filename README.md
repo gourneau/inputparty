@@ -11,13 +11,15 @@ macOS 26 (Tahoe) or later, Apple silicon and Intel. Signed and notarized. No dri
 ## Get started
 
 1. **Install it.** [Download InputParty](https://github.com/gourneau/inputparty/releases/latest/download/InputParty.zip), unzip it, move **InputParty** to Applications and open it.
-2. **Connect your controller.**
-   - **Proteus:** plug in its wireless dongle, then press the small power button (the triangle) on the power cube. The ring turns blue when it's connected.
-   - **Any other controller:** connect it by USB or Bluetooth, then turn on **Other gamepads** on page 2 of Setup (or close Setup and InputParty will ask when it sees the controller).
-3. **Allow Accessibility.** The Setup window takes you to the right place. This permission is what lets the app move the pointer, click and scroll. Skip **Input Monitoring** (step 1 in Setup) unless your Proteus is in HID mode.
+2. **Connect your controller.** Setup opens the first time you run the app, and starts here.
+   - **Xbox, PlayStation, Switch Pro, 8BitDo or another gamepad:** connect it by USB or Bluetooth, then click **Use It**.
+   - **Byowave Proteus:** plug in its wireless dongle, then press the small power button (the triangle) on the power cube. The ring turns blue when it's connected. There's nothing to turn on.
+3. **Give it one permission.** It lets the app move the pointer, click, scroll and press keys. Setup opens the right list in System Settings and shows you what to do there. macOS 26 calls it **Accessibility**, macOS 27 **Device Control and Data Access**, and macOS 27.3 **System & App Protection Override**.
+
+   Only a Proteus in HID mode needs a second one, **Input Monitoring**. Setup adds that step when it sees one. If InputParty has to restart for macOS to let it in, Setup offers a button for that and opens again where you were.
 4. **Push the stick.** It moves the pointer. Press the stick in to switch to scrolling, and press it again to switch back. Click the thumbstick icon in the menu bar any time to open **Settings…**.
 
-In gamepad mode (and on other controllers), **A** clicks, **B** right-clicks, the **D-pad** is the arrow keys and **Menu** is Return. On a PlayStation controller, Cross is A and Circle is B. You can change all of it.
+**A** clicks, **B** right-clicks, the **D-pad** is the arrow keys and **Menu** is Return. On a PlayStation controller, Cross is A and Circle is B. You can change all of it. (A Proteus in HID mode sends whatever you gave it in Byowave's configurator, so there you add your own in **Settings → Buttons**.)
 
 ![InputParty's Overview page, with a live view of the stick](docs/settings-overview.png)
 
@@ -39,7 +41,7 @@ Some options help when holding, dragging or precise pointing is hard. They're al
 
 - **Tap or hold.** A quick tap does one thing, and holding does another.
 - **Drag lock.** Press once to pick something up, and again to drop it.
-- **Slow mode.** Slows the pointer and scrolling for small targets, while you hold a button or until you press it again. (In HID mode, it slows scrolling only.)
+- **Slow mode.** Slows the pointer and scrolling for small targets, while you hold a button or until you press it again. (With a Proteus in HID mode, it slows scrolling only.)
 - **Key repeat.** Hold a button to repeat its key, like on a keyboard.
 
 ![The Buttons page](docs/settings-buttons.png)
@@ -54,7 +56,9 @@ A small push creeps and a full push flies. Keep the stick at the edge and it spe
 - **Try it** lets you press buttons safely: it shows what each one would do, without doing it.
 - **Turn off in these apps** makes InputParty stand aside, for games for example.
 
-### Made for the Proteus
+### Byowave Proteus, supported directly
+
+macOS can't read the Proteus in the gamepad mode it ships in, so InputParty talks to its dongle itself. There's no driver to install and nothing to configure first.
 
 - Works in **gamepad (Xbox) mode**, the way the Proteus ships, and in **HID mode**.
 - Shows the battery, whether the controller is awake, and what its lights mean.
@@ -80,10 +84,12 @@ InputParty has no account, no analytics and no ads. Settings and stats stay on y
 
 | What you see | What to try |
 |---|---|
+| "No controller connected" | Connect one by USB or Bluetooth. For a Proteus, plug in its wireless dongle. |
+| "Connected, not in use" | Click **Use It** in Setup or on the Overview page. |
+| You gave it the permission, but nothing changed | Choose **Setup & permissions…** in the menu and click **Restart InputParty**. If that doesn't help, remove InputParty from the list in System Settings with − and add it again. |
 | "Proteus asleep" | Press the power button (the triangle) on the power cube. |
 | "Needs setup" | Choose **Setup & permissions…** in the menu. It shows which permission is missing. |
 | The Proteus works over the dongle but not over the cable | That's normal. The cable charges it and shows your build, but the stick and buttons only work through the dongle. |
-| Another controller does nothing | Turn on **Settings → Controller → Use other gamepads**. |
 | Karabiner-Elements is running | In Karabiner's **Devices**, turn off **Modify events** for the Proteus. Otherwise Karabiner hides it from InputParty. |
 | Byowave's configurator can't find the Proteus | Connect it with the USB cable. Browsers can't reach the dongle in HID mode. |
 

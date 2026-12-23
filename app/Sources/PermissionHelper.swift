@@ -69,11 +69,15 @@ final class PermissionHelper {
     func show(_ permission: Permission) {
         close()
         self.permission = permission
+        guard !allowed else { return }   // it's on already: nothing to drag, and don't cover Settings
         shownAt = Date(); seenSettings = false
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.follow() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
+
+    /// Beside System Settings, or waiting for it to open.
+    var showing: Bool { timer != nil }
 
     func close() {
         timer?.invalidate(); timer = nil
@@ -81,7 +85,13 @@ final class PermissionHelper {
         side = nil
     }
 
-    private var allowed: Bool { permission == .accessibility ? Live.shared.accessibility : Live.shared.inputMonitoring }
+    /// Allowed, as far as this copy or a freshly started one can tell.
+    private var allowed: Bool {
+        let live = Live.shared
+        return permission == .accessibility ? live.accessibility || live.freshControl : live.inputMonitoring || live.freshInput
+    }
+    /// macOS 27.3 has steps to follow for this one instead of a list to drag into.
+    private var steps: Bool { permission == .accessibility && ControlAccess.style == .override }
 
     private func follow() {
         if allowed {
@@ -102,11 +112,11 @@ final class PermissionHelper {
 
     private func place(beside w: NSRect) {
         guard let screen = NSScreen.screens.max(by: { $0.frame.intersection(w).area < $1.frame.intersection(w).area })?.visibleFrame else { return }
-        let wide = Self.size(.below), narrow = Self.size(.right), gap: CGFloat = 10
+        let wide = size(.below), narrow = size(.right), gap: CGFloat = 10
         let side: Side = w.minY - gap - wide.height >= screen.minY ? .below
             : w.maxX + gap + narrow.width <= screen.maxX ? .right
             : w.minX - gap - narrow.width >= screen.minX ? .left : .over
-        let size = Self.size(side)
+        let size = size(side)
         // The list is on the right of the window, past the sidebar.
         let listX = min(max(w.minX + 230 + (w.width - 230 - size.width) / 2, screen.minX), screen.maxX - size.width)
         let origin: NSPoint = switch side {
@@ -139,16 +149,20 @@ final class PermissionHelper {
     }
 
     private func fill(_ p: NSPanel, _ side: Side) {
-        let host = NSHostingView(rootView: PermissionPanelView(side: side) { [weak self] in self?.close() })
+        let host = NSHostingView(rootView: PermissionPanelView(side: side, steps: steps) { [weak self] in self?.close() })
         host.sizingOptions = []   // the panel's size is ours, not SwiftUI's
         p.contentView = host
     }
 
-    static func size(_ side: Side) -> NSSize {
-        side == .right || side == .left ? NSSize(width: 220, height: 250) : NSSize(width: 430, height: 116)
+    private func size(_ side: Side) -> NSSize {
+        let tall = side == .right || side == .left
+        if steps { return tall ? NSSize(width: 260, height: 330) : NSSize(width: 520, height: 178) }
+        return tall ? NSSize(width: 220, height: 250) : NSSize(width: 430, height: 116)
     }
 
     /// Where System Settings' main window is, in screen coordinates. (Window positions need no permission.)
+    static var settingsOpen: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").isEmpty }
+
     private static func settingsWindow() -> NSRect? {
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
@@ -167,7 +181,7 @@ final class PermissionHelper {
         let side: Side = name == "right" ? .right : name == "left" ? .left : .below
         let p = make()
         fill(p, side)
-        p.setFrame(NSRect(origin: NSPoint(x: 200, y: 200), size: Self.size(side)), display: true)
+        p.setFrame(NSRect(origin: NSPoint(x: 200, y: 200), size: size(side)), display: true)
         p.orderFrontRegardless()
     }
 }
@@ -176,6 +190,7 @@ private extension CGRect { var area: CGFloat { isNull ? 0 : width * height } }
 
 struct PermissionPanelView: View {
     let side: PermissionHelper.Side
+    var steps = false
     var close: () -> Void
 
     private var arrow: String { side == .right ? "arrow.left" : side == .left ? "arrow.right" : "arrow.up" }
@@ -183,16 +198,26 @@ struct PermissionPanelView: View {
     var body: some View {
         let tall = side == .right || side == .left
         let layout = tall ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
-        layout {
-            AppDragIcon(size: 72)
-            VStack(alignment: tall ? .center : .leading, spacing: 4) {
-                Label("Drag this into the list", systemImage: arrow).font(.headline)
-                Text("If InputParty is already there, just turn it on.")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if steps {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Allow InputParty").font(.headline)
+                    OverrideSteps()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                layout {
+                    AppDragIcon(size: 72)
+                    VStack(alignment: tall ? .center : .leading, spacing: 4) {
+                        Label("Drag this into the list", systemImage: arrow).font(.headline)
+                        Text("If InputParty is already there, just turn it on.")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .multilineTextAlignment(tall ? .center : .leading)
+                    if !tall { Spacer(minLength: 0) }
+                }
             }
-            .multilineTextAlignment(tall ? .center : .leading)
-            if !tall { Spacer(minLength: 0) }
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -202,6 +227,26 @@ struct PermissionPanelView: View {
                 .buttonStyle(.plain).foregroundStyle(.secondary).padding(6)
                 .accessibilityLabel("Close")
         }
+    }
+}
+
+/// macOS 27.3 and later: what to do in System & App Protection Override.
+struct OverrideSteps: View {
+    private let steps = ["Click + under the list and choose InputParty.",
+                         "Click Override System Protections, not Choose Apps.",
+                         "Click OK beside each item, then click Allow.",
+                         "Use Touch ID or your password."]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, text in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(i + 1).").monospacedDigit().foregroundStyle(.secondary)
+                    Text(text).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.callout)
+        .accessibilityElement(children: .combine)
     }
 }
 

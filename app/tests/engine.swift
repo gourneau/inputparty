@@ -2,9 +2,10 @@
 // Copyright 2026 Joshua Gourneau
 //
 // Tests for the engine and settings, run by ../test.sh. Events are recorded, never sent.
-// Three parts that don't depend on each other, so they can run side by side: "basics",
-// "extras" (tap or hold, key repeat, drag lock, slow mode) and "shared" (two buttons or
-// controllers doing the same thing, and what's left when one goes). With no argument, all.
+// Four parts that don't depend on each other, so they can run side by side: "basics",
+// "extras" (tap or hold, key repeat, drag lock, slow mode), "shared" (two buttons or
+// controllers doing the same thing, and what's left when one goes) and "setup" (what each
+// controller needs, coming back after a restart, moving to Applications). With no argument, all.
 
 import AppKit
 var log: [String] = []
@@ -188,5 +189,107 @@ check("bad buttons and keys left out", skipped == 4 && p.remaps.count == 2, (ski
 check("no two with one id", Set(p.remaps.map(\.id)).count == 2 && Set(p.layers.map(\.id)).count == p.layers.count && p.layers.count == 5)
 check("gamepad choice stays", p.gamepadUse == .on)
 check("the second of two is shadowed", !p.shadowed(p.remaps[0]) && p.shadowed(p.remaps[1]))
+}
+if part == nil || part == "setup" {
+let xbox = GamepadInfo(id: 901, name: "Xbox", battery: nil), pro = GamepadInfo(id: 902, name: "Pro", battery: nil)
+/// Permissions given, what's plugged in, and whether gamepads are used.
+func world(tap: Bool, hidOpen: Bool = false, usb: Set<Int> = [], pads: [GamepadInfo] = [], use: GamepadUse = .ask, gip: Bool = false, hid: Bool = false) {
+    live.tapOn = tap; live.accessibility = tap; live.accessLimited = false; live.hidOpen = hidOpen; live.usbProducts = usb; live.gamepads = pads
+    p.gamepadUse = use; live.gipOpen = gip; live.hidConnected = hid; live.connected = gip || hid; live.gipError = nil; live.cable = nil; live.heardInput = false; live.gipAsleep = false
+}
+p.trigger = .stickClick; p.remaps = Remap.controllerDefaults
+world(tap: false); check("nothing allowed: needs setup", !live.ready && live.trouble == "Needs setup" && !live.inputMonitoringNeeded)
+world(tap: true); check("one permission is enough with nothing connected", live.ready && live.trouble == "No controller connected", live.trouble as Any)
+check("no Proteus settings without a Proteus", !live.proteusSeen && !live.hidSeen)
+world(tap: true, pads: [xbox]); check("not in use yet", live.ready && !live.padsInUse && live.trouble == "Xbox connected, not in use", live.trouble as Any)
+world(tap: true, pads: [xbox], use: .on); check("a gamepad needs no more", live.ready && live.trouble == nil && live.connectedText == "Xbox connected" && live.stickName == "the left stick")
+world(tap: true, use: .on); check("its battery died: still set up", live.ready && live.trouble == "No controller connected")
+world(tap: true, pads: [xbox, pro], use: .on); check("two", live.connectedText == "Xbox and Pro connected", live.connectedText)
+world(tap: true, usb: [proteusGIPProduct]); check("gamepad-mode dongle, not open yet", live.ready && !live.inputMonitoringNeeded && live.trouble == "Connecting to the Proteus…")
+live.gipError = "busy"; check("...or can't be", live.trouble == "Can't open the Proteus's dongle")
+world(tap: true, usb: [proteusGIPProduct], gip: true); check("Proteus, gamepad mode", live.ready && live.connectedText == "Proteus connected · Gamepad mode" && live.stickName == "the stick" && live.proteusSeen && !live.hidSeen)
+live.gipAsleep = true; check("asleep", live.controllerAsleep)
+world(tap: true, usb: [proteusGIPProduct], pads: [xbox, pro], use: .on, gip: true); check("three", live.connectedText == "3 controllers connected" && live.namesInUse.count == 3)
+world(tap: true, usb: [proteusHIDProduct]); check("HID mode needs Input Monitoring", !live.ready && live.hidBlocked && live.inputMonitoringNeeded && live.trouble == "Needs setup")
+world(tap: true, usb: [proteusHIDProduct], pads: [xbox], use: .on); check("...but another controller goes on working", live.ready && live.hidBlocked && live.canDetect && live.trouble == nil)
+world(tap: true, hidOpen: true, usb: [proteusHIDProduct], hid: true); check("HID mode, allowed", live.ready && !live.hidBlocked && live.hidSeen)
+check("quiet isn't asleep in HID mode", !live.controllerAsleep && live.waitingForInput)
+world(tap: true, usb: [proteusCableProduct]); check("cable only", live.ready && live.trouble == "Proteus charging · plug in its dongle to use it")
+world(tap: true, pads: [xbox], use: .on); live.accessLimited = true; check("only some apps allowed isn't enough", !live.ready)
+world(tap: true, usb: [proteusHIDProduct]); live.rememberProteus(); world(tap: true); check("remembered once it's unplugged", live.proteusSeen && live.hidSeen && live.ready)
+for k in ["proteusSeen", "hidSeen"] { UserDefaults.standard.removeObject(forKey: k) }
+// from before the app kept track: HID remaps count as having one, but only once (a shared setup doesn't)
+p.remaps = [Remap(from: T(4), to: Output(kind: .mouse, button: 1))]; let shared = p.exportData()!
+_ = p.importData(shared); check("someone else's HID remaps don't", !live.hidSeen && !live.proteusSeen)
+UserDefaults.standard.removeObject(forKey: "hidSeenChecked"); p.load(); check("your own from 2.2 do", live.hidSeen && live.proteusSeen)
+UserDefaults.standard.removeObject(forKey: "hidSeen")
+// one dead zone for each kind of controller now: a raised one is carried over, once
+func carry(_ old: Double) -> Double { UserDefaults.standard.removeObject(forKey: "deadZoneCarried"); p.deadZone = old; p.gipDeadZone = 0.12; p.load(); return p.gipDeadZone }
+check("a raised dead zone carries over", carry(0.25) == 0.25 && carry(0.4) == 0.35)
+p.gipDeadZone = 0.12; p.load(); check("only once", p.gipDeadZone == 0.12); check("not one as it came, or smaller", carry(0.08) == 0.12 && carry(0.1) == 0.12)
+p.deadZone = 0.25; let new = p.exportData()!; var old = try! JSONSerialization.jsonObject(with: new) as! [String: Any]
+_ = p.importData(new); check("a file from this version is taken as it is", p.gipDeadZone == 0.12 && p.deadZone == 0.25)
+old["format"] = 1; _ = p.importData(try! JSONSerialization.data(withJSONObject: old)); check("one from 2.2 carries it over", p.gipDeadZone == 0.25)
+p.deadZone = 0.08; p.gipDeadZone = 0.12
+// what to press, by the controller used last
+p.trigger = T(0x68); world(tap: true, hidOpen: true, usb: [proteusHIDProduct], pads: [xbox], use: .on, hid: true)
+live.layerSource = hid; check("Proteus in HID mode: its own mode button", live.onHID && live.modeButton == T(0x68) && !live.modeButtonIsDefault && live.stickName == "the stick")
+live.layerSource = Prefs.padKey("Xbox"); check("the gamepad: the shared one", !live.onHID && live.modeButton == .gipStickClick && live.modeButtonIsDefault && live.stickName == "the left stick")
+live.layerSource = hid; p.trigger = .stickClick
+world(tap: true, usb: [proteusGIPProduct], pads: [xbox]); live.gipError = "busy"; check("a declined gamepad doesn't hide the Proteus's trouble", live.trouble == "Can't open the Proteus's dongle", live.trouble as Any)
+world(tap: true, usb: [proteusCableProduct], pads: [xbox]); check("...or its own Use It", live.trouble == "Xbox connected, not in use")
+p.remaps = Remap.controllerDefaults; check("A clicks and B right-clicks", p.clicksWithAB)
+p.remaps[0].to = Output(kind: .key, key: 0x28); check("not any more", !p.clicksWithAB)
+p.remaps = Remap.controllerDefaults + [Remap(from: Trigger(gip: .a), to: Output(kind: .key, key: 0x28), layer: S.id)]; check("not in every layer", !p.clicksWithAB)
+// with no Proteus, the windows follow the gamepad in use
+world(tap: true, pads: [xbox], use: .on); p.remaps = []; e.padKeys = [901: Prefs.padKey("Xbox")]; e.pads.inUse = true
+check("starts on the Proteus", e.focus == hid); e.focusSomething(); check("follows the gamepad", e.focus == Prefs.padKey("Xbox") && live.layerSource == Prefs.padKey("Xbox"))
+live.gamepads = []; e.focusSomething(); check("nothing left: stays", e.focus == Prefs.padKey("Xbox"))
+live.usbProducts = [proteusGIPProduct]; e.focusSomething(); check("a Proteus about to open: follows it", e.focus == hid)
+live.gamepads = [xbox]; e.focusSomething(); check("...and waits for it", e.focus == hid)
+live.gipAsleep = true; e.gipDongles = 1; e.focusSomething(); check("asleep: the gamepad", e.focus == Prefs.padKey("Xbox")); live.gipAsleep = false; e.gipDongles = 0
+e.focus = hid; live.layerSource = hid
+live.gipError = "busy"; e.focusSomething(); check("it can't open: the gamepad", e.focus == Prefs.padKey("Xbox"))
+e.focus = hid; live.layerSource = hid; live.gipError = nil; live.usbProducts = [proteusHIDProduct]; live.inputMonitoring = false; e.focusSomething(); check("HID mode, not allowed: the gamepad", e.focus == Prefs.padKey("Xbox"))
+live.usbProducts = []; e.focus(on: Prefs.padKey("Xbox")); live.gamepads = []; live.usbProducts = [proteusGIPProduct]; e.focusSomething()
+check("once used, it naps and the menu stays with it", e.focus == Prefs.padKey("Xbox"))
+// coming back after a restart
+let d = UserDefaults(suiteName: "InputPartySetupTest")!; SetupProgress.clear(d)
+check("nothing to come back to", SetupProgress.load(d) == nil)
+var was = SetupProgress(page: 0, input: false, control: true); was.save(d); check("kept", SetupProgress.load(d) == was)
+check("says what came on", was.news(input: true, control: true) == "You're back, and Input Monitoring is on.", was.news(input: true, control: true) as Any)
+check("says nothing if nothing did", was.news(input: false, control: true) == nil)
+was = SetupProgress(); check("both", was.news(input: true, control: true) == "You're back, and \(ControlAccess.name) and Input Monitoring are on.")
+was.page = 1; was.save(d); check("on its page", SetupProgress.load(d)?.page == 1); SetupProgress.clear(d); check("closed for good", SetupProgress.load(d) == nil)
+check("a fresh copy's answers", FreshAccess.decode(64)! == (false, false) && FreshAccess.decode(65)! == (true, false) && FreshAccess.decode(66)! == (false, true) && FreshAccess.decode(67)! == (true, true))
+check("a crash isn't an answer", FreshAccess.decode(0) == nil && FreshAccess.decode(1) == nil && FreshAccess.decode(11) == nil && FreshAccess.decode(68) == nil)
+// where it runs from
+check("settled", AppFolder.isSettled("/Applications/InputParty.app") && AppFolder.isSettled("/Users/x/Applications/InputParty.app") && AppFolder.isSettled("/Applications/Utilities/InputParty.app"))
+check("not settled", !AppFolder.isSettled("/Users/x/Downloads/InputParty.app") && !AppFolder.isSettled("/Volumes/InputParty/Applications/InputParty.app")
+      && !AppFolder.isSettled("/private/var/folders/a/b/T/AppTranslocation/1-2/d/InputParty.app") && AppFolder.isTemporary("/private/var/folders/a/b/T/AppTranslocation/1-2/d/InputParty.app"))
+let fm = FileManager.default, room = fm.temporaryDirectory.appendingPathComponent("InputPartyMoveTest-\(UUID().uuidString)")
+func fake(_ folder: String, _ version: String, name: String = "InputParty.app") -> URL {
+    let app = room.appendingPathComponent(folder).appendingPathComponent(name)
+    try! fm.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+    (["CFBundleShortVersionString": version] as NSDictionary).write(to: app.appendingPathComponent("Contents/Info.plist"), atomically: true)
+    return app
+}
+func there(_ folder: String) -> String? { NSDictionary(contentsOf: room.appendingPathComponent(folder + "/InputParty.app/Contents/Info.plist"))?["CFBundleShortVersionString"] as? String }
+func left(_ folder: String) -> [String] { (try? fm.contentsOfDirectory(atPath: room.appendingPathComponent(folder).path)) ?? [] }
+let from = fake("Downloads", "2.3.0", name: "InputParty 2.app")
+let q = "0081;0;Safari;".data(using: .utf8)!
+func marked(_ app: URL?) -> Int { ["", "/Contents/Info.plist"].filter { getxattr((app?.path ?? "") + $0, "com.apple.quarantine", nil, 0, 0, 0) > 0 }.count }
+for f in ["", "/Contents/Info.plist"] { _ = q.withUnsafeBytes { setxattr(from.path + f, "com.apple.quarantine", $0.baseAddress, q.count, 0, 0) } }
+try! fm.createDirectory(at: room.appendingPathComponent("Empty"), withIntermediateDirectories: true)
+let put = try? AppFolder.place(from, in: room.appendingPathComponent("Empty"), isOurs: { _ in true })
+check("moved, under its own name", put?.lastPathComponent == "InputParty.app" && there("Empty") == "2.3.0" && left("Empty") == ["InputParty.app"], left("Empty"))
+check("without the downloaded mark", marked(put) == 0 && marked(from) == 2, (marked(put), marked(from)))
+let same = fake("Same", "2.3.0"); _ = q.withUnsafeBytes { setxattr(same.path, "com.apple.quarantine", $0.baseAddress, q.count, 0, 0) }
+_ = try? AppFolder.place(from, in: room.appendingPathComponent("Same"), isOurs: { _ in true }); check("one that's there already loses the mark too", marked(same) == 0 && left("Same") == ["InputParty.app"])
+_ = fake("Newer", "2.4.0"); _ = try? AppFolder.place(from, in: room.appendingPathComponent("Newer"), isOurs: { _ in true }); check("a newer one stays", there("Newer") == "2.4.0")
+_ = fake("Other", "9.0"); check("someone else's app stays", (try? AppFolder.place(from, in: room.appendingPathComponent("Other"), isOurs: { !$0.path.contains("/Other/InputParty.app") })) == nil && there("Other") == "9.0")
+try! fm.createDirectory(at: room.appendingPathComponent("Bad"), withIntermediateDirectories: true)
+check("a bad copy isn't left behind", (try? AppFolder.place(from, in: room.appendingPathComponent("Bad"), isOurs: { _ in false })) == nil && left("Bad").isEmpty, left("Bad"))
+try? fm.removeItem(at: room)
 }
 print(fails == 0 ? "ALL PASS" : "\(fails) FAILED"); exit(fails == 0 ? 0 : 1)
