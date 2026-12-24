@@ -200,7 +200,7 @@ section { padding-block: var(--gap); }
 .round:hover { background: #34393d; } .round.down, #press-x:active { background: var(--orange); color: var(--ink); transform: scale(.96); }
 .round svg:not(.shape) { position: absolute; inset: -12px; width: calc(100% + 24px); pointer-events: none; } #ring { fill: none; stroke: var(--orange); stroke-width: 5; stroke-dasharray: 0 100; transform: rotate(-90deg); }
 .hand { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 28px; }
-.modes { display: grid; gap: 8px; } .modes legend { padding-bottom: 8px; } .modes b { display: block; } .modes input + span { display: block; padding-block: 10px; font-weight: 400 !important; }
+.modes { display: grid; gap: 8px; } .modes legend { padding-bottom: 8px; } .modes b { display: block; } .modes input + span { display: block; padding-block: 10px; line-height: 1.35; font-weight: 400 !important; }
 .more .button.line:hover { background: var(--peach); }
 .bananas { padding-top: 28px; border-top: 1.5px solid var(--ink); font-size: 1.1875rem; }
 
