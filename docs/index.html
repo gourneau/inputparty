@@ -2,199 +2,253 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>InputParty: use a game controller as your Mac’s mouse and keyboard</title>
-<meta name="description" content="InputParty is a free, open-source Mac app that turns a game controller into a mouse, a keyboard and a set of shortcuts. You decide what every button does.">
+<meta name="description" content="Point, click, scroll and type shortcuts on your Mac with a game controller. Change what any button does. InputParty is free and open source.">
 <meta name="theme-color" content="#ff5a1f">
+<link rel="canonical" href="https://gourneau.github.io/inputparty/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="InputParty">
-<meta property="og:title" content="InputParty: give every button a job">
-<meta property="og:description" content="Turn a game controller into a mouse, a keyboard and a set of shortcuts for your Mac. Works with Xbox, PlayStation, Switch Pro and 8BitDo controllers, and the Byowave Proteus. Free and open source.">
+<meta property="og:title" content="Use a game controller as your Mac’s mouse and keyboard">
+<meta property="og:description" content="Push a stick to point, press a button to click, and change any of it. Works with Xbox, PlayStation, Switch Pro and 8BitDo controllers, and the Byowave Proteus. Free and open source.">
 <meta property="og:url" content="https://gourneau.github.io/inputparty/">
-<meta property="og:image" content="https://gourneau.github.io/inputparty/assets/card.jpg">
+<meta property="og:image" content="https://gourneau.github.io/inputparty/assets/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="InputParty: give every button a job. A white game controller on orange.">
+<meta property="og:image:alt" content="A white game controller in front of a Mac screen, on orange. Give every button a job.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon-64.png">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="preload" href="assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
-<script>document.documentElement.classList.add('js')</script>
-<script src="assets/site.js" defer></script>
+<script>document.documentElement.classList.add('js');function noToys(){document.documentElement.classList.remove('js')}</script>
+<script src="assets/mac.js" defer onerror="noToys()"></script>
+<script src="assets/site.js" defer onerror="noToys()"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
 <div class="sheet">
 <header class="top wrap">
-  <a class="brand" href="#main"><img src="assets/icon-128.png" alt="" width="44" height="44">InputParty</a>
+  <a class="brand" href="#main" translate="no"><img src="assets/icon-128.png" alt="" width="44" height="44">InputParty</a>
   <nav aria-label="Main">
-    <a href="#layers">Layers</a>
-    <a href="#apps">Per app</a>
-    <a href="#controllers">Controllers</a>
+    <a href="#controllers">Will mine work?</a>
+    <a href="#install">Get started</a>
+    <a href="#more">What else it does</a>
     <a href="#questions">Questions</a>
-    <a href="https://github.com/gourneau/inputparty">GitHub</a>
   </nav>
 </header>
 
 <main id="main" tabindex="-1">
 <section class="hero wrap" aria-labelledby="title">
+  <h1 id="title">Give every button a&nbsp;job.</h1>
   <div class="lead">
-    <h1 id="title">Give every button a&nbsp;job.</h1>
-    <div class="pitch">
-      <p>InputParty turns a game controller into a mouse, a keyboard and a set of shortcuts for your Mac.</p>
-      <div class="get"><a class="button" href="https://github.com/gourneau/inputparty/releases/latest/download/InputParty.zip">Download for Mac</a>
-      <span>Free and open source.<br>macOS 26 or later.</span></div>
+    <p class="pitch">Use a game controller as your Mac’s mouse and keyboard. Push a stick to point, press a button to click, and change any of it.</p>
+    <div class="get">
+      <a class="button" data-get href="https://github.com/gourneau/inputparty/releases/latest/download/InputParty.zip">Download for Mac</a>
+      <p>Free, no account. Needs macOS 26 or later. <a href="#install">How to set it up</a></p>
     </div>
   </div>
+  <div class="got" data-got role="status"></div>
 
-  <div class="switches js-only">
-    <fieldset class="seg"><legend>Controller</legend>
-      <label><input type="radio" name="pad" value="xbox" checked><span>Xbox</span></label>
-      <label><input type="radio" name="pad" value="bitdo"><span>8BitDo</span></label>
-      <label><input type="radio" name="pad" value="playstation"><span>PlayStation</span></label>
-      <label><input type="radio" name="pad" value="switch"><span>Switch Pro</span></label>
-      <label><input type="radio" name="pad" value="proteus"><span>Proteus</span></label>
+  <div class="stage" id="stage" role="group" aria-label="Try it: a drawing of a controller and a Mac">
+    <div class="say js-only">
+      <div role="status"><p id="did"></p><p id="next">Push the stick.</p></div>
+      <div id="offer"></div>
+      <p id="hint"></p>
+    </div>
+    <div class="screen js-only" id="mac"></div>
+    <div class="spot" id="spot"></div>
+    <ul class="labels left" role="list" aria-label="Left side of the controller"><li><span class="label"><b>Left stick</b> <span class="job">Move the pointer</span></span></li><li><span class="label"><b>Left stick click</b> <span class="job">Switch to scrolling</span></span></li><li><span class="label"><b>D-pad</b> <span class="job">Arrow keys</span></span></li></ul>
+    <ul class="labels right" role="list" aria-label="Right side of the controller"><li><span class="label"><b>A</b> <span class="job">Click</span></span></li><li><span class="label"><b>B</b> <span class="job">Right click</span></span></li><li><span class="label"><b>Menu</b> <span class="job">Return</span></span></li></ul>
+    <fieldset class="ideas js-only"><legend>Try it for</legend>
+      <label><input type="radio" name="setup" value="fresh" checked><span>The basics</span></label>
+      <label><input type="radio" name="setup" value="browse"><span>Browsing the web</span></label>
+      <label><input type="radio" name="setup" value="couch"><span>Watching from the couch</span></label>
+      <label><input type="radio" name="setup" value="one"><span>Using one hand</span></label>
     </fieldset>
-    <fieldset class="seg"><legend>Setup</legend>
-      <label><input type="radio" name="setup" value="fresh"><span>Out of the box</span></label>
-      <label><input type="radio" name="setup" value="browse" checked><span>Browsing</span></label>
-      <label><input type="radio" name="setup" value="couch"><span>Video from the couch</span></label>
-      <label><input type="radio" name="setup" value="edit"><span>Editing</span></label>
-    </fieldset>
-  </div>
-
-  <div class="stage" id="stage" role="group" aria-label="What each control does. Choose one to change it.">
-    <ul class="labels left" role="list"><li><span class="label"><b>LT</b> <span class="job">Slow mode</span></span></li><li><span class="label"><b>LB</b> <span class="job">Back</span></span></li><li><span class="label"><b>View</b> <span class="job">Reload</span></span></li><li><span class="label"><b>Left stick</b> <span class="job">Pointer</span></span></li><li><span class="label"><b>Stick click</b> <span class="job">Next layer</span></span></li><li><span class="label"><b>D-pad</b> <span class="job">Switch tabs</span></span></li><li><span class="label"><b>D-pad</b> <span class="job">Page up, down</span></span></li></ul>
     <svg id="drawing" viewBox="-300 -215 600 420" aria-hidden="true" focusable="false">
       <defs><linearGradient id="satin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#f3f4f4"/><stop offset="1" stop-color="#d3d7da"/></linearGradient>
       <linearGradient id="dish" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0c0d"/><stop offset="1" stop-color="#3a3e42"/></linearGradient></defs>
       <g class="pad"><g class="c" data-d="LT" transform="translate(-160,-134) scale(1)"><g transform="scale(-1,1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g></g><g class="c" data-d="RT" transform="translate(160,-134) scale(1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g><g class="c" data-d="LB" transform="translate(-150,-118) scale(1)"><g transform="scale(-1,1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g></g><g class="c" data-d="RB" transform="translate(150,-118) scale(1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g><g id="shell"><path class="body" d="M0,-110 C40,-110 62,-112 88,-120 C128,-133 180,-126 202,-92 C228,-50 252,30 260,98 C267,150 248,184 215,184 C178,184 160,142 132,110 C118,94 100,86 76,86 L0,86 L-76,86 C-100,86 -118,94 -132,110 C-160,142 -178,184 -215,184 C-248,184 -267,150 -260,98 C-252,30 -228,-50 -202,-92 C-180,-126 -128,-133 -88,-120 C-62,-112 -40,-110 0,-110Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-110 C40,-110 62,-112 88,-120 C128,-133 180,-126 202,-92 C228,-50 252,30 260,98 C267,150 248,184 215,184 C178,184 160,142 132,110 C118,94 100,86 76,86 L0,86 L-76,86 C-100,86 -118,94 -132,110 C-160,142 -178,184 -215,184 C-248,184 -267,150 -260,98 C-252,30 -228,-50 -202,-92 C-180,-126 -128,-133 -88,-120 C-62,-112 -40,-110 0,-110Z"/></g><g data-detail="xbox" class="here"><circle cx="0" cy="-82" r="14" class="d"/><circle cx="0" cy="-82" r="9" class="h"/><rect x="-11" y="-24" width="22" height="9" rx="4.5" class="d"/><path class="h" d="M-202,-90 C-160,-70 -110,-104 -60,-108 M202,-90 C160,-70 110,-104 60,-108"/><path class="h" d="M-236,64 C-196,76 -170,98 -152,128 M236,64 C196,76 170,98 152,128"/></g><g data-detail="bitdo"><path class="h" d="M-104,-96 L-104,-30 C-104,-6 -118,6 -118,24 M104,-96 L104,-30 C104,-6 118,6 118,24"/><circle cx="-160" cy="-18" r="58" class="h"/><circle cx="160" cy="-18" r="58" class="h"/><path class="h" d="M-14,-60 h28 M-9,-54 h18"/></g><g data-detail="playstation"><path class="d" d="M-88,-115 L88,-115 L78,-44 C76,-34 70,-28 60,-28 L-60,-28 C-70,-28 -76,-34 -78,-44Z"/><path class="h" d="M-96,-114 C-92,-60 -86,-14 -40,-8 L40,-8 C86,-14 92,-60 96,-114"/><path class="h" d="M-30,72 h60"/><path class="h" d="M-250,60 C-214,64 -176,86 -150,98 M250,60 C214,64 176,86 150,98"/></g><g data-detail="switch"><rect x="-30" y="-52" width="14" height="14" rx="3" class="d"/><circle cx="24" cy="-45" r="8.5" class="d"/><path class="h" d="M-238,30 C-200,36 -168,72 -150,104 M238,30 C200,36 168,72 150,104"/><path class="h" d="M-214,-84 C-150,-120 150,-120 214,-84"/></g><g data-detail="proteus"><path class="h" d="M-76.500,-78 V78 M76.500,-78 V78"/><circle cx="-153" r="64" class="h"/><circle r="64" class="h"/><circle cx="153" r="64" class="h"/></g></g><g id="wires"></g><g class="pad"><g class="c" data-d="VIEW" transform="translate(-32,-46) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="MENU" transform="translate(32,-46) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="DPAD" transform="translate(-76,38) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(-150,-44) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="RS" transform="translate(76,38) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(150,-76) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">Y</text></g><g class="c" data-d="X" transform="translate(118,-44) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">X</text></g><g class="c" data-d="B" transform="translate(182,-44) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">B</text></g><g class="c" data-d="A" transform="translate(150,-12) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">A</text></g></g>
     </svg>
-    <ul class="labels right" role="list"><li><span class="label"><b>RT</b> <span class="job">Last app</span></span></li><li><span class="label"><b>RB</b> <span class="job">Forward</span></span></li><li><span class="label"><b>Menu</b> <span class="job">Return</span></span></li><li><span class="label"><b>Y</b> <span class="job">New tab</span></span></li><li><span class="label"><b>X</b> <span class="job">Close tab</span></span></li><li><span class="label"><b>B</b> <span class="job">Right click</span></span></li><li><span class="label"><b>A</b> <span class="job">Left click</span></span></li><li><span class="label"><b>Right stick</b> <span class="job">Scroll</span></span></li></ul>
   </div>
   <div class="under js-only">
-    <p id="hello">Choose any label to change its job. Got a controller connected? Press something on it.</p>
-    <p id="away"></p>
-    <p id="said" class="sr" role="status"></p>
-  </div>
-</section>
-
-<section class="layers" id="layers" aria-labelledby="layers-h">
- <div class="wrap two">
-  <div class="text">
-    <h2 id="layers-h">Press the stick to change what it does.</h2>
-    <p>Each layer gives the stick a job. Pointer and Scroll are there from the start. Add more, name them, put them in the order you like, and give each its own button jobs.</p>
-    <fieldset class="pick js-only"><legend>Layer in use</legend>
-      <label><input type="radio" name="layer" value="pointer" checked><span>Pointer</span></label>
-      <label><input type="radio" name="layer" value="scroll"><span>Scroll</span></label>
-      <label><input type="radio" name="layer" value="volume"><span>Volume</span></label>
-      <label><input type="radio" name="layer" value="apps"><span>Apps</span></label>
-      <label><input type="radio" name="layer" value="spaces"><span>Spaces</span></label>
+    <fieldset class="seg" id="pads"><legend>Your controller</legend>
+      <label><input type="radio" name="pad" value="xbox" checked><span>Xbox</span></label>
+      <label><input type="radio" name="pad" value="playstation"><span>PlayStation</span></label>
+      <label><input type="radio" name="pad" value="switch"><span>Switch Pro</span></label>
+      <label><input type="radio" name="pad" value="bitdo"><span>8BitDo</span></label>
+      <label><input type="radio" name="pad" value="proteus"><span>Proteus</span></label>
     </fieldset>
-    <button type="button" class="button js-only" id="press-stick">Press the stick</button>
-    <p id="layer-said" class="sr" role="status"></p>
+    <button type="button" class="button line" id="all">Show every button</button>
+    <p id="away"></p>
   </div>
-  <div class="zoom" id="zoom" role="group" aria-label="What the left stick does in this layer">
-    <svg viewBox="-400 -300 800 600" aria-hidden="true" focusable="false"><defs><clipPath id="lens"><circle r="246"/></clipPath></defs>
-<circle r="246" class="lens"/><g clip-path="url(#lens)"><g transform="scale(1.75) translate(150,44)"><g><path class="body" d="M0,-110 C40,-110 62,-112 88,-120 C128,-133 180,-126 202,-92 C228,-50 252,30 260,98 C267,150 248,184 215,184 C178,184 160,142 132,110 C118,94 100,86 76,86 L0,86 L-76,86 C-100,86 -118,94 -132,110 C-160,142 -178,184 -215,184 C-248,184 -267,150 -260,98 C-252,30 -228,-50 -202,-92 C-180,-126 -128,-133 -88,-120 C-62,-112 -40,-110 0,-110Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-110 C40,-110 62,-112 88,-120 C128,-133 180,-126 202,-92 C228,-50 252,30 260,98 C267,150 248,184 215,184 C178,184 160,142 132,110 C118,94 100,86 76,86 L0,86 L-76,86 C-100,86 -118,94 -132,110 C-160,142 -178,184 -215,184 C-248,184 -267,150 -260,98 C-252,30 -228,-50 -202,-92 C-180,-126 -128,-133 -88,-120 C-62,-112 -40,-110 0,-110Z"/><circle cx="0" cy="-82" r="14" class="d"/><circle cx="0" cy="-82" r="9" class="h"/><rect x="-11" y="-24" width="22" height="9" rx="4.5" class="d"/><path class="h" d="M-202,-90 C-160,-70 -110,-104 -60,-108 M202,-90 C160,-70 110,-104 60,-108"/><path class="h" d="M-236,64 C-196,76 -170,98 -152,128 M236,64 C196,76 170,98 152,128"/></g><g class="c" data-d="DPAD" transform="translate(-76,38) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g></g></g>
-<g class="lines"><path data-l="up" d="M0,-52 V-276"/><path data-l="down" d="M0,52 V276"/><path data-l="left" d="M-52,0 H-276"/><path data-l="right" d="M52,0 H276"/><path data-l="dpad" d="M131,143.5 L183,193.5 L276,193.5"/></g>
-<circle r="246" class="rim"/><g class="press"><g transform="scale(1.75)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g></g></svg>
-    <button type="button" class="dir up" data-lean="up"><span class="sr">Stick up: </span><span class="what">Pointer up</span></button>
-    <button type="button" class="dir left" data-lean="left"><span class="sr">Stick left: </span><span class="what">Pointer left</span></button>
-    <button type="button" class="dir right" data-lean="right"><span class="sr">Stick right: </span><span class="what">Pointer right</span></button>
-    <button type="button" class="dir down" data-lean="down"><span class="sr">Stick down: </span><span class="what">Pointer down</span></button>
-    <p class="dpad-job" id="dpad-job"><span>D-pad</span> <span class="what">Arrow keys</span></p>
-  </div>
-  <div class="text after">
-    <p>Rather not step through them? Give a layer its own button. Hold RT to scroll, let go, and you’re back on the pointer.</p>
-    <p>With two sticks, each can keep one job: point with the left while you scroll with the right.</p>
-  </div>
- </div>
 </section>
 
-<section class="apps" id="apps" aria-labelledby="apps-h">
+<section class="josh wrap" aria-label="Why I made this">
+  <p>I have slight carpal tunnel, and using a mouse hurts my wrists. So I made this.</p>
+  <p>Josh Gourneau</p>
+</section>
+
+<section class="pads" id="controllers" aria-labelledby="pads-h">
  <div class="wrap">
   <div class="head">
-    <h2 id="apps-h">One button, a different job in each app.</h2>
-    <p>Tie a button’s job to an app, a layer or a controller. When more than one fits, the most specific wins: app first, then layer, then controller.</p>
+    <h2 id="pads-h">Got a controller in a drawer? Start there.</h2>
+    <p>Most controllers that work with a Mac work here, by USB or Bluetooth. You can use two at once, too: one hand can scroll while the other points.</p>
   </div>
-  <div class="conditions js-only">
-    <fieldset class="seg"><legend>App in front</legend>
-      <label><input type="radio" name="app" value="safari" checked><span>Safari</span></label>
-      <label><input type="radio" name="app" value="other"><span>Any other</span></label></fieldset>
-    <fieldset class="seg"><legend>Layer</legend>
-      <label><input type="radio" name="in-layer" value="pointer"><span>Pointer</span></label>
-      <label><input type="radio" name="in-layer" value="scroll" checked><span>Scroll</span></label></fieldset>
-    <fieldset class="seg"><legend>Controller</legend>
-      <label><input type="radio" name="on-pad" value="switch"><span>Switch Pro</span></label>
-      <label><input type="radio" name="on-pad" value="other" checked><span>Any other</span></label></fieldset>
-  </div>
-  <div class="rules" id="rules">
-    <svg id="rule-wires" aria-hidden="true" focusable="false"></svg>
-    <div id="rule-key" aria-hidden="true">X</div>
-    <ul role="list">
-      <li data-rule="app:safari"><span class="when">In Safari</span><span class="does">Close tab</span><span class="verdict"></span></li>
-      <li data-rule="layer:scroll"><span class="when">In the Scroll layer</span><span class="does">Page down</span><span class="verdict"></span></li>
-      <li data-rule="pad:switch"><span class="when">On the Switch Pro</span><span class="does">Show Desktop</span><span class="verdict"></span></li>
-      <li data-rule="any:any"><span class="when">Everywhere</span><span class="does">Mission Control</span><span class="verdict"></span></li>
-    </ul>
-  </div>
-  <p id="ruling" role="status" class="sr"></p>
+  <ul class="padlist" role="list">
+    <li><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><g class="c" data-d="LT" transform="translate(-160,-134) scale(1)"><g transform="scale(-1,1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g></g><g class="c" data-d="RT" transform="translate(160,-134) scale(1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g><g class="c" data-d="LB" transform="translate(-150,-118) scale(1)"><g transform="scale(-1,1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g></g><g class="c" data-d="RB" transform="translate(150,-118) scale(1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g><path class="body" d="M0,-110 C40,-110 62,-112 88,-120 C128,-133 180,-126 202,-92 C228,-50 252,30 260,98 C267,150 248,184 215,184 C178,184 160,142 132,110 C118,94 100,86 76,86 L0,86 L-76,86 C-100,86 -118,94 -132,110 C-160,142 -178,184 -215,184 C-248,184 -267,150 -260,98 C-252,30 -228,-50 -202,-92 C-180,-126 -128,-133 -88,-120 C-62,-112 -40,-110 0,-110Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-110 C40,-110 62,-112 88,-120 C128,-133 180,-126 202,-92 C228,-50 252,30 260,98 C267,150 248,184 215,184 C178,184 160,142 132,110 C118,94 100,86 76,86 L0,86 L-76,86 C-100,86 -118,94 -132,110 C-160,142 -178,184 -215,184 C-248,184 -267,150 -260,98 C-252,30 -228,-50 -202,-92 C-180,-126 -128,-133 -88,-120 C-62,-112 -40,-110 0,-110Z"/><g class="det"><circle cx="0" cy="-82" r="14" class="d"/><circle cx="0" cy="-82" r="9" class="h"/><rect x="-11" y="-24" width="22" height="9" rx="4.5" class="d"/><path class="h" d="M-202,-90 C-160,-70 -110,-104 -60,-108 M202,-90 C160,-70 110,-104 60,-108"/><path class="h" d="M-236,64 C-196,76 -170,98 -152,128 M236,64 C196,76 170,98 152,128"/></g><g class="c" data-d="VIEW" transform="translate(-32,-46) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="MENU" transform="translate(32,-46) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="DPAD" transform="translate(-76,38) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(-150,-44) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="RS" transform="translate(76,38) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(150,-76) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">Y</text></g><g class="c" data-d="X" transform="translate(118,-44) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">X</text></g><g class="c" data-d="B" transform="translate(182,-44) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">B</text></g><g class="c" data-d="A" transform="translate(150,-12) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">A</text></g></svg><div><h3 translate="no">Xbox</h3><p>To pair it, turn it on, then hold the small Connect button on its top edge for a few seconds. The first Xbox One ones have no Bluetooth: look for model 1537 or 1697 in the battery compartment.</p></div></li>
+    <li><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><g class="c" data-d="LT" transform="translate(-154,-132) scale(0.92)"><g transform="scale(-1,1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g></g><g class="c" data-d="RT" transform="translate(154,-132) scale(0.92)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g><g class="c" data-d="LB" transform="translate(-150,-118) scale(0.92)"><g transform="scale(-1,1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g></g><g class="c" data-d="RB" transform="translate(150,-118) scale(0.92)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g><path class="body" d="M0,-116 L88,-116 C112,-126 164,-126 188,-108 C214,-88 228,-52 242,4 C254,54 268,112 262,150 C255,192 214,196 194,164 C178,138 170,110 146,98 C130,90 112,90 92,90 L0,90 L-92,90 C-112,90 -130,90 -146,98 C-170,110 -178,138 -194,164 C-214,196 -255,192 -262,150 C-268,112 -254,54 -242,4 C-228,-52 -214,-88 -188,-108 C-164,-126 -112,-126 -88,-116 L0,-116Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-116 L88,-116 C112,-126 164,-126 188,-108 C214,-88 228,-52 242,4 C254,54 268,112 262,150 C255,192 214,196 194,164 C178,138 170,110 146,98 C130,90 112,90 92,90 L0,90 L-92,90 C-112,90 -130,90 -146,98 C-170,110 -178,138 -194,164 C-214,196 -255,192 -262,150 C-268,112 -254,54 -242,4 C-228,-52 -214,-88 -188,-108 C-164,-126 -112,-126 -88,-116 L0,-116Z"/><g class="det"><path class="d" d="M-88,-115 L88,-115 L78,-44 C76,-34 70,-28 60,-28 L-60,-28 C-70,-28 -76,-34 -78,-44Z"/><path class="h" d="M-96,-114 C-92,-60 -86,-14 -40,-8 L40,-8 C86,-14 92,-60 96,-114"/><path class="h" d="M-30,72 h60"/><path class="h" d="M-250,60 C-214,64 -176,86 -150,98 M250,60 C214,64 176,86 150,98"/></g><g class="c" data-d="VIEW" transform="translate(-106,-92) scale(0.78)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="MENU" transform="translate(106,-92) scale(0.78)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="DPAD" transform="translate(-160,-42) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(-76,42) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="RS" transform="translate(76,42) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(160,-74) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><g class="shape"><path d="M0,-7.500 L7.200,5 L-7.200,5Z"/></g></g><g class="c" data-d="X" transform="translate(128,-42) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><g class="shape"><rect x="-6.200" y="-6.200" width="12.400" height="12.400"/></g></g><g class="c" data-d="B" transform="translate(192,-42) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><g class="shape"><circle r="7"/></g></g><g class="c" data-d="A" transform="translate(160,-10) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><g class="shape"><path d="M-6,-6 L6,6 M6,-6 L-6,6"/></g></g></svg><div><h3 translate="no">PlayStation</h3><p>Plug it in by USB and it pairs itself. Or, with it off, hold PS and Create (Share on a PS4 one) until the light flashes. Cross clicks. Circle right-clicks.</p></div></li>
+    <li><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><g class="c" data-d="LT" transform="translate(-154,-138) scale(0.96)"><g transform="scale(-1,1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g></g><g class="c" data-d="RT" transform="translate(154,-138) scale(0.96)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g><g class="c" data-d="LB" transform="translate(-148,-122) scale(0.96)"><g transform="scale(-1,1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g></g><g class="c" data-d="RB" transform="translate(148,-122) scale(0.96)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g><path class="body" d="M0,-118 C60,-118 104,-128 148,-122 C204,-112 230,-72 242,-10 C252,42 264,92 258,136 C251,182 214,188 190,156 C172,132 158,100 122,92 C80,84 40,84 0,84 C-40,84 -80,84 -122,92 C-158,100 -172,132 -190,156 C-214,188 -251,182 -258,136 C-264,92 -252,42 -242,-10 C-230,-72 -204,-112 -148,-122 C-104,-128 -60,-118 0,-118Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-118 C60,-118 104,-128 148,-122 C204,-112 230,-72 242,-10 C252,42 264,92 258,136 C251,182 214,188 190,156 C172,132 158,100 122,92 C80,84 40,84 0,84 C-40,84 -80,84 -122,92 C-158,100 -172,132 -190,156 C-214,188 -251,182 -258,136 C-264,92 -252,42 -242,-10 C-230,-72 -204,-112 -148,-122 C-104,-128 -60,-118 0,-118Z"/><g class="det"><rect x="-30" y="-52" width="14" height="14" rx="3" class="d"/><circle cx="24" cy="-45" r="8.5" class="d"/><path class="h" d="M-238,30 C-200,36 -168,72 -150,104 M238,30 C200,36 168,72 150,104"/><path class="h" d="M-214,-84 C-150,-120 150,-120 214,-84"/></g><g class="c" data-d="VIEW" transform="translate(-54,-82) scale(0.84)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="MENU" transform="translate(54,-82) scale(0.84)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="DPAD" transform="translate(-80,34) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(-150,-50) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="RS" transform="translate(80,34) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(118,-50) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">Y</text></g><g class="c" data-d="X" transform="translate(150,-82) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">X</text></g><g class="c" data-d="B" transform="translate(150,-18) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">B</text></g><g class="c" data-d="A" transform="translate(182,-50) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">A</text></g></svg><div><h3 translate="no">Switch Pro</h3><p>To pair it, hold the small round button on top, next to the USB port.</p></div></li>
+    <li><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><g class="c" data-d="LT" transform="translate(-146,-108) scale(0.96)"><g transform="scale(-1,1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g></g><g class="c" data-d="RT" transform="translate(146,-108) scale(0.96)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g><g class="c" data-d="LB" transform="translate(-140,-94) scale(0.96)"><g transform="scale(-1,1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g></g><g class="c" data-d="RB" transform="translate(140,-94) scale(0.96)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g><path class="body" d="M0,-96 L132,-96 C204,-96 246,-50 246,8 C246,68 204,112 136,112 L0,112 L-136,112 C-204,112 -246,68 -246,8 C-246,-50 -204,-96 -132,-96 L0,-96Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-96 L132,-96 C204,-96 246,-50 246,8 C246,68 204,112 136,112 L0,112 L-136,112 C-204,112 -246,68 -246,8 C-246,-50 -204,-96 -132,-96 L0,-96Z"/><g class="det"><path class="h" d="M-104,-96 L-104,-30 C-104,-6 -118,6 -118,24 M104,-96 L104,-30 C104,-6 118,6 118,24"/><circle cx="-160" cy="-18" r="58" class="h"/><circle cx="160" cy="-18" r="58" class="h"/><path class="h" d="M-14,-60 h28 M-9,-54 h18"/></g><g class="c" data-d="VIEW" transform="translate(-30,-28) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="MENU" transform="translate(30,-28) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="DPAD" transform="translate(-160,-18) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(-72,50) scale(0.92)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="RS" transform="translate(72,50) scale(0.92)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(128,-18) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">Y</text></g><g class="c" data-d="X" transform="translate(160,-50) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">X</text></g><g class="c" data-d="B" transform="translate(160,14) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">B</text></g><g class="c" data-d="A" transform="translate(192,-18) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">A</text></g></svg><div><h3 translate="no">8BitDo</h3><p>Many models work. If your Mac doesn’t see yours, try another of its modes. The manual shows how.</p></div></li>
+    <li class="adaptive"><div><h3 translate="no">Xbox Adaptive and PlayStation Access</h3><p>macOS supports both, so they should work here too. I don’t have either one, so I haven’t tested them. If you do, <a href="https://github.com/gourneau/inputparty/issues">tell me how it goes</a>.</p></div></li>
+    <li class="proteus"><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><path class="body" d="M0,-78 L190,-78 C216,-78 230,-64 230,-38 L230,38 C230,64 216,78 190,78 L0,78 L-190,78 C-216,78 -230,64 -230,38 L-230,-38 C-230,-64 -216,-78 -190,-78 L0,-78Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-78 L190,-78 C216,-78 230,-64 230,-38 L230,38 C230,64 216,78 190,78 L0,78 L-190,78 C-216,78 -230,64 -230,38 L-230,-38 C-230,-64 -216,-78 -190,-78 L0,-78Z"/><g class="det"><path class="h" d="M-76.500,-78 V78 M76.500,-78 V78"/><circle cx="-153" r="64" class="h"/><circle r="64" class="h"/><circle cx="153" r="64" class="h"/></g><g class="c" data-d="DPAD" transform="translate(-153,0) scale(1.12)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(0,0) scale(1.12)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(153,-32) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">Y</text></g><g class="c" data-d="X" transform="translate(121,0) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">X</text></g><g class="c" data-d="B" transform="translate(185,0) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">B</text></g><g class="c" data-d="A" transform="translate(153,32) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">A</text></g></svg><div><h3>Byowave Proteus, supported directly</h3><p>macOS can’t read the Proteus in the gamepad mode it ships in, so InputParty talks to its dongle itself. There’s no driver to install.</p><p>Plug in the dongle, then press the triangle button on the power cube. Its ring turns blue when it’s connected. Add the USB cable to see the exact battery level and pick the color of its lights.</p><p>I use the small one-handed <a rel="sponsored" href="https://link.amazon/B0fV9rfmP">Proteus Builder</a>. (That’s an affiliate link: I earn a little if you buy one.) <a href="https://github.com/gourneau/inputparty/blob/main/POST.md">Read how I use mine</a>.</p></div></li>
+  </ul>
  </div>
 </section>
 
-<section class="timing" id="timing" aria-labelledby="timing-h">
- <div class="wrap">
-  <div class="head">
-    <h2 id="timing-h">Tap for one thing. Hold for another.</h2>
-    <p>Choose how each button behaves when you press it. These are all off until you want them.</p>
+<section class="real" aria-labelledby="real-h">
+ <div class="wrap two">
+  <figure><picture><source media="(max-width: 40em)" srcset="assets/remaps-small.webp" width="678" height="684"><img src="assets/remaps.webp" width="1318" height="846" loading="lazy" alt="Part of the Buttons page in InputParty: a list that pairs each button with its job. A is left click, B is right click, the D-pad is the arrow keys and Menu is Return."></picture></figure>
+  <div class="text">
+    <h2 id="real-h">Press a button. Pick what it does.</h2>
+    <p>That’s how you change anything. A button can click, press a key, run a shortcut or do something Mac-wide, like show all your windows.</p>
+    <h3>Not sure? Test it first</h3>
+    <p>Start Testing shows what each button would do, without doing it.</p>
+    <h3>Still learning it? Get a reminder</h3>
+    <p>Training mode shows each button you press, and what it did, right by the pointer. It can switch itself off after a week.</p>
   </div>
-  <fieldset class="seg js-only"><legend>Button behavior</legend>
-    <label><input type="radio" name="mode" value="hold" checked><span>Tap or hold</span></label>
-    <label><input type="radio" name="mode" value="lock"><span>Drag lock</span></label>
-    <label><input type="radio" name="mode" value="repeat"><span>Repeat</span></label>
-    <label><input type="radio" name="mode" value="slow"><span>Slow mode</span></label>
-  </fieldset>
-  <div class="bench js-only">
-    <div class="hand">
-      <button type="button" id="big" aria-label="B button. Tap it or hold it" aria-describedby="mode-say">B</button>
-      <button type="button" class="button line" id="hold-for-me">Hold it for me</button>
-    </div>
-    <div class="chart">
-      <p id="mode-say"></p>
-      <div class="screen"><div class="tracks" aria-hidden="true"><span>Button</span><span>Mac</span></div><div class="plot-box"><svg id="scope" aria-hidden="true" focusable="false"></svg></div></div>
-      <div class="readout">
-        <p id="scope-said" role="status"></p>
-        <label id="scope-tune"><span class="name">Counts as held after</span><input type="range" id="scope-slider"><output></output></label>
-      </div>
-    </div>
-  </div>
-  <dl class="no-js">
-    <div><dt>Tap or hold</dt><dd>One button, two jobs. You set how long counts as a hold.</dd></div>
-    <div><dt>Drag lock</dt><dd>Press once to hold the mouse button down, again to let go.</dd></div>
-    <div><dt>Repeat</dt><dd>Hold a button and its key repeats, at your Mac’s key repeat speed.</dd></div>
-    <div><dt>Slow mode</dt><dd>Slows the pointer while you hold a button, for small targets.</dd></div>
-  </dl>
  </div>
 </section>
 
-<section class="feel" id="feel" aria-labelledby="feel-h">
+<section class="install" id="install" aria-labelledby="install-h">
  <div class="wrap two">
   <div class="text">
-    <h2 id="feel-h">Nudge to creep. Push to fly.</h2>
-    <p>Shape how scrolling answers your thumb. Set where it starts, how gently it builds and how fast it can go.</p>
-    <div class="knobs js-only">
-      <label for="t-dead"><span>Dead zone</span><output></output><input type="range" id="t-dead" min="3" max="35" step="1" value="12"></label>
-      <label for="t-curve"><span>Response curve</span><output></output><input type="range" id="t-curve" min="1" max="3.5" step="0.1" value="1.8"></label>
-      <label for="t-top"><span>Top speed</span><output></output><input type="range" id="t-top" min="300" max="6000" step="100" value="4200"></label>
-    </div>
-    <p>The app starts at a calmer 1,500 px/s. There’s more to set there: glide after you let go, extra speed while you hold the stick all the way over, one direction at a time, or reversed.</p>
+    <h2 id="install-h">Get it going.</h2>
+    <a class="button" data-get href="https://github.com/gourneau/inputparty/releases/latest/download/InputParty.zip">Download for Mac</a>
+    <div class="got" data-got role="status"></div>
+    <p>Free and <a href="https://github.com/gourneau/inputparty">open source</a>. No account, no driver. Signed and notarized, which means Apple has scanned it for malware.</p>
+    <p>Needs macOS 26 (Tahoe) or later, on any Mac that runs it. To check yours, open the Apple menu and choose About This Mac.</p>
   </div>
-  <figure class="graph">
-    <p class="axis-name">Scroll speed, up to 6,000 px/s</p>
-    <svg id="curve" viewBox="-6 -10 576 380" role="img" aria-label="Graph of scroll speed against how far the stick is pushed">
+  <ol>
+    <li><h3>Open it</h3><p>Look in your Downloads folder. If you see InputParty.zip, double-click it. Move InputParty to Applications and open it.</p></li>
+    <li><h3>Connect your controller</h3><p>Setup opens by itself. Using Bluetooth? Put your controller in pairing mode, click Open Bluetooth Settings, and connect it there. When Setup finds it, click Use It. Keep your mouse or trackpad handy until the next step is done.</p></li>
+    <li><h3>Let it move the pointer</h3><p>Your Mac asks this about any app that clicks or presses keys for you. Setup opens the right place and shows you what to do. You can turn it off there any time.</p></li>
+    <li><h3>Push the stick</h3><p>The pointer moves. <span data-key="A">A</span> clicks. Press the stick in and it scrolls. InputParty lives in your menu bar, so look there for its settings.</p></li>
+  </ol>
+ </div>
+</section>
+
+<section class="more" id="more" aria-labelledby="more-h">
+ <div class="wrap">
+  <div class="head">
+    <h2 id="more-h">When you want more.</h2>
+    <p>You can skip all of this. The basics work without it. But this is where it starts to feel like yours.</p>
+  </div>
+
+  <article class="block" id="stick">
+    <div class="text">
+      <h3>One stick can do more than one thing.</h3>
+      <p>The stick clicks in, like a button. Click it and it scrolls. Click again and it moves the pointer. The app calls each of these a layer. It starts with those two, and you can add more, like the others here.</p>
+      <fieldset class="seg js-only"><legend>The stick is on</legend>
+        <label><input type="radio" name="layer" value="pointer" checked><span>Pointer</span></label>
+        <label><input type="radio" name="layer" value="scroll"><span>Scroll</span></label>
+        <label><input type="radio" name="layer" value="volume"><span>Volume</span></label>
+        <label><input type="radio" name="layer" value="apps"><span>Apps</span></label>
+        <label><input type="radio" name="layer" value="spaces"><span>Desktops</span></label>
+      </fieldset>
+      <p class="fine">Can’t click the stick, or don’t want to? Any other button can do the switching.</p>
+    </div>
+    <div class="demo js-only">
+      <div class="screen" id="stick-mac"></div>
+      <div class="cross" role="group" aria-label="The stick">
+        <button type="button" class="dir up" data-lean="up">Up</button>
+        <button type="button" class="dir left" data-lean="left">Left</button>
+        <button type="button" class="stick" id="press-stick" aria-label="Press the stick in"><svg viewBox="-42 -42 84 84" aria-hidden="true" focusable="false"><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></svg></button>
+        <button type="button" class="dir right" data-lean="right">Right</button>
+        <button type="button" class="dir down" data-lean="down">Down</button>
+      </div>
+      <p class="told" id="stick-told" role="status">Push it a way, or press it in the middle.</p>
+    </div>
+  </article>
+
+  <article class="block" id="apps">
+    <div class="text">
+      <h3>One button, a different job in each app.</h3>
+      <p>InputParty notices which app you’re in. So <span data-key="X">X</span> can close a tab in Safari, and show all your windows everywhere else.</p>
+      <fieldset class="seg js-only"><legend>You’re in</legend>
+        <label><input type="radio" name="front" value="web" checked><span>Safari</span></label>
+        <label><input type="radio" name="front" value="notes"><span>Notes</span></label>
+      </fieldset>
+      <details class="js-only" id="clash"><summary>What if two jobs fit?</summary>
+        <p>The closest match wins: the one for the app, then the one for the layer, then the one for the controller. Try it with <span data-key="X">X</span>:</p>
+        <div class="conditions">
+          <fieldset class="seg"><legend>App</legend>
+            <label><input type="radio" name="app" value="safari" checked><span>Safari</span></label>
+            <label><input type="radio" name="app" value="other"><span>Another app</span></label></fieldset>
+          <fieldset class="seg"><legend>Layer</legend>
+            <label><input type="radio" name="in-layer" value="pointer"><span>Pointer layer</span></label>
+            <label><input type="radio" name="in-layer" value="scroll" checked><span>Scroll layer</span></label></fieldset>
+          <fieldset class="seg"><legend>Controller</legend>
+            <label><input type="radio" name="on-pad" value="switch"><span>Switch Pro</span></label>
+            <label><input type="radio" name="on-pad" value="other" checked><span>Another controller</span></label></fieldset>
+        </div>
+        <ul class="rules" role="list">
+          <li data-rule="app:safari"><span class="when">In Safari</span><span class="does">Close tab</span><span class="verdict"></span></li>
+          <li data-rule="layer:scroll"><span class="when">In the Scroll layer</span><span class="does">Page down</span><span class="verdict"></span></li>
+          <li data-rule="pad:switch"><span class="when">On the Switch Pro</span><span class="does">Show Desktop</span><span class="verdict"></span></li>
+          <li data-rule="any:any"><span class="when">Everywhere</span><span class="does">Show all windows</span><span class="verdict"></span></li>
+        </ul>
+        <p id="ruling" role="status"></p>
+      </details>
+    </div>
+    <div class="demo js-only">
+      <div class="screen" id="apps-mac"></div>
+      <button type="button" class="round" id="press-x"><span data-key="X">X</span></button>
+      <p class="told" id="apps-told" role="status">Press <span data-key="X">X</span>.</p>
+    </div>
+  </article>
+
+  <article class="block" id="hands">
+    <div class="text">
+      <h3>Easier on your hands.</h3>
+      <p>Holding a button, dragging and hitting tiny targets can all be hard work. These help. They’re off until you turn them on.</p>
+      <fieldset class="modes js-only"><legend>Choose one to try</legend>
+        <label><input type="radio" name="mode" value="lock" checked><span><b>Drag lock</b> Press once to pick up. Press again to drop.</span></label>
+        <label><input type="radio" name="mode" value="slow"><span><b>Slow mode</b> Slows the pointer for small targets.</span></label>
+        <label><input type="radio" name="mode" value="hold"><span><b>Tap or hold</b> One button, two jobs.</span></label>
+        <label><input type="radio" name="mode" value="repeat"><span><b>Repeat</b> Hold a button and its key repeats.</span></label>
+      </fieldset>
+      <dl class="no-js">
+        <div><dt>Drag lock</dt><dd>Press once to pick something up, and again to drop it.</dd></div>
+        <div><dt>Slow mode</dt><dd>Slows the pointer for small targets, while you hold a button or until you press it again.</dd></div>
+        <div><dt>Tap or hold</dt><dd>One button, two jobs. You set how long counts as a hold.</dd></div>
+        <div><dt>Repeat</dt><dd>Hold a button and its key repeats, like on a keyboard.</dd></div>
+      </dl>
+      <details class="js-only" id="timing"><summary>See the timing</summary>
+        <div class="chart"><div class="tracks" aria-hidden="true"><span>Button</span><span>Mac</span></div><div class="plot-box"><svg id="scope" aria-hidden="true" focusable="false"></svg></div></div>
+        <div class="range" id="scope-tune"><label for="scope-slider">Counts as held after</label><output for="scope-slider" aria-hidden="true"></output><input type="range" id="scope-slider"></div>
+      </details>
+    </div>
+    <div class="demo js-only">
+      <div class="screen" id="hands-mac"></div>
+      <div class="hand">
+        <button type="button" class="round" id="big"><svg viewBox="-60 -60 120 120" aria-hidden="true" focusable="false"><circle r="54" id="ring" pathLength="100"/></svg><span data-key="B">B</span></button>
+        <button type="button" class="button line" id="hold-for-me">Hold it for me</button>
+      </div>
+      <p class="told" id="scope-said" role="status"></p>
+    </div>
+  </article>
+
+  <article class="block" id="feel">
+    <div class="text">
+      <h3>Nudge to creep. Push to fly.</h3>
+      <p>A small push scrolls slowly. A full push goes fast. It works before you change anything, and you can shape all of it.</p>
+      <details class="js-only"><summary>Fine-tune it</summary>
+        <figure class="graph">
+          <p class="axis-name">Scroll speed</p>
+          <svg id="curve" viewBox="-6 -10 576 380" role="img" aria-label="Graph of scroll speed against how far the stick is pushed">
       <path class="grid" d="M0,0 H560 M0,90 H560 M0,180 H560 M0,270 H560 M140,0 V360 M280,0 V360 M420,0 V360 M560,0 V360"/>
       <rect class="dead" x="0" y="0" width="67.2" height="360"/>
       <path class="half" d="M280,360 V304.4 H0"/>
@@ -202,56 +256,22 @@
       <path class="frame" d="M0,0 V360 H560"/>
       <circle class="at" cx="280" cy="304.4" r="8"/>
     </svg>
-    <figcaption><span>Stick at rest</span><span class="js-only halfway">Halfway: <b id="half-speed"></b> px/s</span><span>All the way over</span></figcaption>
-  </figure>
- </div>
-</section>
+          <figcaption><span>Stick at rest</span><span>All the way over</span></figcaption>
+        </figure>
+        <div class="range"><label for="t-dead">Ignore small wobbles <small>(dead zone)</small></label><output for="t-dead" aria-hidden="true"></output><input type="range" id="t-dead" min="3" max="35" step="1" value="12" data-by="2" data-less="Ignore less" data-more="Ignore more"></div>
+        <div class="range"><label for="t-curve">Gentle start <small>(response curve)</small></label><output for="t-curve" aria-hidden="true"></output><input type="range" id="t-curve" min="1" max="3.5" step="0.1" value="1.8" data-by="0.2" data-less="Less gentle" data-more="More gentle"></div>
+        <div class="range"><label for="t-top">Top speed</label><output for="t-top" aria-hidden="true"></output><input type="range" id="t-top" min="300" max="6000" step="100" value="1500" data-by="500" data-less="Slower" data-more="Faster"></div>
+        <p class="fine">In the app you can also let scrolling glide to a stop, or reverse it.</p>
+      </details>
+    </div>
+    <div class="demo js-only">
+      <div class="screen" id="feel-mac"></div>
+      <div class="hand"><button type="button" class="button line" data-push=".35">Nudge the stick</button><button type="button" class="button" data-push="1">Push it all the way</button></div>
+      <p class="told" id="feel-told" role="status">Pick a push and watch the page.</p>
+    </div>
+  </article>
 
-<section class="real" aria-labelledby="real-h">
- <div class="wrap two">
-  <figure><img src="assets/buttons.webp" width="1436" height="1500" loading="lazy" alt="The Buttons page in InputParty. A list pairs each controller button with its job: A with left click, B with right click, the D-pad with the arrow keys, Menu with Return."></figure>
-  <div class="text">
-    <h2 id="real-h">In the app, it’s a list you can read.</h2>
-    <p>Add a remap, press the button on your controller, and pick what it does: a click, a key or shortcut, a Mac action or a layer.</p>
-    <h3>Try before it counts</h3>
-    <p>Start Testing shows what each button would do, without doing it.</p>
-    <h3>Always know which layer you’re in</h3>
-    <p>The menu bar icon shows the stick’s job. If you like, a badge by the pointer or a sound can tell you too.</p>
-    <h3>Take your setup with you</h3>
-    <p>Export saves your layers, remaps and settings in one file. Import it on another Mac.</p>
-  </div>
- </div>
-</section>
-
-<section class="pads" id="controllers" aria-labelledby="pads-h">
- <div class="wrap">
-  <div class="head">
-    <h2 id="pads-h">Bring the controller you like.</h2>
-    <p>Bring two, even. Each keeps its own layer, so one hand can scroll while the other points.</p>
-  </div>
-  <ul class="padlist" role="list">
-    <li><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><g class="c" data-d="LT" transform="translate(-160,-134) scale(1)"><g transform="scale(-1,1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g></g><g class="c" data-d="RT" transform="translate(160,-134) scale(1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g><g class="c" data-d="LB" transform="translate(-150,-118) scale(1)"><g transform="scale(-1,1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g></g><g class="c" data-d="RB" transform="translate(150,-118) scale(1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g><path class="body" d="M0,-110 C40,-110 62,-112 88,-120 C128,-133 180,-126 202,-92 C228,-50 252,30 260,98 C267,150 248,184 215,184 C178,184 160,142 132,110 C118,94 100,86 76,86 L0,86 L-76,86 C-100,86 -118,94 -132,110 C-160,142 -178,184 -215,184 C-248,184 -267,150 -260,98 C-252,30 -228,-50 -202,-92 C-180,-126 -128,-133 -88,-120 C-62,-112 -40,-110 0,-110Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-110 C40,-110 62,-112 88,-120 C128,-133 180,-126 202,-92 C228,-50 252,30 260,98 C267,150 248,184 215,184 C178,184 160,142 132,110 C118,94 100,86 76,86 L0,86 L-76,86 C-100,86 -118,94 -132,110 C-160,142 -178,184 -215,184 C-248,184 -267,150 -260,98 C-252,30 -228,-50 -202,-92 C-180,-126 -128,-133 -88,-120 C-62,-112 -40,-110 0,-110Z"/><g class="det"><circle cx="0" cy="-82" r="14" class="d"/><circle cx="0" cy="-82" r="9" class="h"/><rect x="-11" y="-24" width="22" height="9" rx="4.5" class="d"/><path class="h" d="M-202,-90 C-160,-70 -110,-104 -60,-108 M202,-90 C160,-70 110,-104 60,-108"/><path class="h" d="M-236,64 C-196,76 -170,98 -152,128 M236,64 C196,76 170,98 152,128"/></g><g class="c" data-d="VIEW" transform="translate(-32,-46) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="MENU" transform="translate(32,-46) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="DPAD" transform="translate(-76,38) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(-150,-44) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="RS" transform="translate(76,38) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(150,-76) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">Y</text></g><g class="c" data-d="X" transform="translate(118,-44) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">X</text></g><g class="c" data-d="B" transform="translate(182,-44) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">B</text></g><g class="c" data-d="A" transform="translate(150,-12) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">A</text></g></svg><div><h3>Xbox</h3><p>Connect by USB or Bluetooth.</p></div></li>
-    <li><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><g class="c" data-d="LT" transform="translate(-154,-132) scale(0.92)"><g transform="scale(-1,1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g></g><g class="c" data-d="RT" transform="translate(154,-132) scale(0.92)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g><g class="c" data-d="LB" transform="translate(-150,-118) scale(0.92)"><g transform="scale(-1,1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g></g><g class="c" data-d="RB" transform="translate(150,-118) scale(0.92)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g><path class="body" d="M0,-116 L88,-116 C112,-126 164,-126 188,-108 C214,-88 228,-52 242,4 C254,54 268,112 262,150 C255,192 214,196 194,164 C178,138 170,110 146,98 C130,90 112,90 92,90 L0,90 L-92,90 C-112,90 -130,90 -146,98 C-170,110 -178,138 -194,164 C-214,196 -255,192 -262,150 C-268,112 -254,54 -242,4 C-228,-52 -214,-88 -188,-108 C-164,-126 -112,-126 -88,-116 L0,-116Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-116 L88,-116 C112,-126 164,-126 188,-108 C214,-88 228,-52 242,4 C254,54 268,112 262,150 C255,192 214,196 194,164 C178,138 170,110 146,98 C130,90 112,90 92,90 L0,90 L-92,90 C-112,90 -130,90 -146,98 C-170,110 -178,138 -194,164 C-214,196 -255,192 -262,150 C-268,112 -254,54 -242,4 C-228,-52 -214,-88 -188,-108 C-164,-126 -112,-126 -88,-116 L0,-116Z"/><g class="det"><path class="d" d="M-88,-115 L88,-115 L78,-44 C76,-34 70,-28 60,-28 L-60,-28 C-70,-28 -76,-34 -78,-44Z"/><path class="h" d="M-96,-114 C-92,-60 -86,-14 -40,-8 L40,-8 C86,-14 92,-60 96,-114"/><path class="h" d="M-30,72 h60"/><path class="h" d="M-250,60 C-214,64 -176,86 -150,98 M250,60 C214,64 176,86 150,98"/></g><g class="c" data-d="VIEW" transform="translate(-106,-92) scale(0.78)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="MENU" transform="translate(106,-92) scale(0.78)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="DPAD" transform="translate(-160,-42) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(-76,42) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="RS" transform="translate(76,42) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(160,-74) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><g class="shape"><path d="M0,-7.500 L7.200,5 L-7.200,5Z"/></g></g><g class="c" data-d="X" transform="translate(128,-42) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><g class="shape"><rect x="-6.200" y="-6.200" width="12.400" height="12.400"/></g></g><g class="c" data-d="B" transform="translate(192,-42) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><g class="shape"><circle r="7"/></g></g><g class="c" data-d="A" transform="translate(160,-10) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><g class="shape"><path d="M-6,-6 L6,6 M6,-6 L-6,6"/></g></g></svg><div><h3>PlayStation</h3><p>USB or Bluetooth. Cross clicks and Circle right-clicks until you say otherwise.</p></div></li>
-    <li><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><g class="c" data-d="LT" transform="translate(-154,-138) scale(0.96)"><g transform="scale(-1,1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g></g><g class="c" data-d="RT" transform="translate(154,-138) scale(0.96)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g><g class="c" data-d="LB" transform="translate(-148,-122) scale(0.96)"><g transform="scale(-1,1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g></g><g class="c" data-d="RB" transform="translate(148,-122) scale(0.96)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g><path class="body" d="M0,-118 C60,-118 104,-128 148,-122 C204,-112 230,-72 242,-10 C252,42 264,92 258,136 C251,182 214,188 190,156 C172,132 158,100 122,92 C80,84 40,84 0,84 C-40,84 -80,84 -122,92 C-158,100 -172,132 -190,156 C-214,188 -251,182 -258,136 C-264,92 -252,42 -242,-10 C-230,-72 -204,-112 -148,-122 C-104,-128 -60,-118 0,-118Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-118 C60,-118 104,-128 148,-122 C204,-112 230,-72 242,-10 C252,42 264,92 258,136 C251,182 214,188 190,156 C172,132 158,100 122,92 C80,84 40,84 0,84 C-40,84 -80,84 -122,92 C-158,100 -172,132 -190,156 C-214,188 -251,182 -258,136 C-264,92 -252,42 -242,-10 C-230,-72 -204,-112 -148,-122 C-104,-128 -60,-118 0,-118Z"/><g class="det"><rect x="-30" y="-52" width="14" height="14" rx="3" class="d"/><circle cx="24" cy="-45" r="8.5" class="d"/><path class="h" d="M-238,30 C-200,36 -168,72 -150,104 M238,30 C200,36 168,72 150,104"/><path class="h" d="M-214,-84 C-150,-120 150,-120 214,-84"/></g><g class="c" data-d="VIEW" transform="translate(-54,-82) scale(0.84)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="MENU" transform="translate(54,-82) scale(0.84)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="DPAD" transform="translate(-80,34) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(-150,-50) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="RS" transform="translate(80,34) scale(1)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(118,-50) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">Y</text></g><g class="c" data-d="X" transform="translate(150,-82) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">X</text></g><g class="c" data-d="B" transform="translate(150,-18) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">B</text></g><g class="c" data-d="A" transform="translate(182,-50) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">A</text></g></svg><div><h3>Switch Pro</h3><p>Connect by USB or Bluetooth.</p></div></li>
-    <li><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><g class="c" data-d="LT" transform="translate(-146,-108) scale(0.96)"><g transform="scale(-1,1)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g></g><g class="c" data-d="RT" transform="translate(146,-108) scale(0.96)"><path class="k" d="M-36,20 C-40,-22 -20,-28 4,-26 C30,-24 40,-2 44,30Z"/><path class="kl" d="M-24,0 C-22,-16 -10,-18 4,-17 C20,-16 28,-6 32,6"/></g><g class="c" data-d="LB" transform="translate(-140,-94) scale(0.96)"><g transform="scale(-1,1)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g></g><g class="c" data-d="RB" transform="translate(140,-94) scale(0.96)"><path class="g" d="M-70,10 C-62,-14 -34,-20 2,-19 C36,-18 56,4 64,34 L30,40 L-60,24Z"/></g><path class="body" d="M0,-96 L132,-96 C204,-96 246,-50 246,8 C246,68 204,112 136,112 L0,112 L-136,112 C-204,112 -246,68 -246,8 C-246,-50 -204,-96 -132,-96 L0,-96Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-96 L132,-96 C204,-96 246,-50 246,8 C246,68 204,112 136,112 L0,112 L-136,112 C-204,112 -246,68 -246,8 C-246,-50 -204,-96 -132,-96 L0,-96Z"/><g class="det"><path class="h" d="M-104,-96 L-104,-30 C-104,-6 -118,6 -118,24 M104,-96 L104,-30 C104,-6 118,6 118,24"/><circle cx="-160" cy="-18" r="58" class="h"/><circle cx="160" cy="-18" r="58" class="h"/><path class="h" d="M-14,-60 h28 M-9,-54 h18"/></g><g class="c" data-d="VIEW" transform="translate(-30,-28) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="MENU" transform="translate(30,-28) scale(1)"><rect x="-15" y="-7.500" width="30" height="15" rx="7.500" class="k"/></g><g class="c" data-d="DPAD" transform="translate(-160,-18) scale(1)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(-72,50) scale(0.92)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="RS" transform="translate(72,50) scale(0.92)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(128,-18) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">Y</text></g><g class="c" data-d="X" transform="translate(160,-50) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">X</text></g><g class="c" data-d="B" transform="translate(160,14) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">B</text></g><g class="c" data-d="A" transform="translate(192,-18) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">A</text></g></svg><div><h3>8BitDo</h3><p>Models that macOS supports as a full gamepad. Many have more than one mode, so check your manual for the Mac one.</p></div></li>
-    <li class="proteus"><svg viewBox="-290 -190 580 385" class="mini" aria-hidden="true" focusable="false"><path class="body" d="M0,-78 L190,-78 C216,-78 230,-64 230,-38 L230,38 C230,64 216,78 190,78 L0,78 L-190,78 C-216,78 -230,64 -230,38 L-230,-38 C-230,-64 -216,-78 -190,-78 L0,-78Z"/><path class="contour" transform="translate(0,1) scale(.968,.945)" d="M0,-78 L190,-78 C216,-78 230,-64 230,-38 L230,38 C230,64 216,78 190,78 L0,78 L-190,78 C-216,78 -230,64 -230,38 L-230,-38 C-230,-64 -216,-78 -190,-78 L0,-78Z"/><g class="det"><path class="h" d="M-76.500,-78 V78 M76.500,-78 V78"/><circle cx="-153" r="64" class="h"/><circle r="64" class="h"/><circle cx="153" r="64" class="h"/></g><g class="c" data-d="DPAD" transform="translate(-153,0) scale(1.12)"><path class="axis" d="M-46,0 H46 M0,-46 V46"/><path class="k" d="M-11,-33 H11 Q13,-33 13,-31 V-13 H31 Q33,-13 33,-11 V11 Q33,13 31,13 H13 V31 Q13,33 11,33 H-11 Q-13,33 -13,31 V13 H-31 Q-33,13 -33,11 V-11 Q-33,-13 -31,-13 H-13 V-31 Q-13,-33 -11,-33Z"/><circle r="7" class="kl"/><path class="arr" d="M0,-27 l4.500,6 h-9z M0,27 l4.500,-6 h-9z M-27,0 l6,-4.500 v9z M27,0 l-6,-4.500 v9z"/></g><g class="c" data-d="LS" transform="translate(0,0) scale(1.12)"><path class="axis" d="M-56,0 H56 M0,-56 V56"/><circle r="38" class="well"/><g class="cap"><circle r="29" class="k"/><circle r="26.500" class="knurl"/><circle r="22" class="dots"/><circle r="18" class="dish"/></g></g><g class="c" data-d="Y" transform="translate(153,-32) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">Y</text></g><g class="c" data-d="X" transform="translate(121,0) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">X</text></g><g class="c" data-d="B" transform="translate(185,0) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">B</text></g><g class="c" data-d="A" transform="translate(153,32) scale(1)"><circle r="16" class="k"/><circle r="12.800" class="kl"/><text class="ltr" y="6">A</text></g></svg><div><h3>Byowave Proteus, supported directly</h3><p>macOS can’t read the Proteus in the gamepad mode it ships in, so InputParty talks to its dongle itself. There’s no driver to install and nothing to configure first. HID mode works too.</p><p>Connect the USB cable as well to see the exact battery level and set the color of its lights.</p><p>I use the small one-handed <a href="https://link.amazon/B0fV9rfmP">Proteus Builder</a>. (That’s an affiliate link: I earn a little if you buy one.)</p></div></li>
-  </ul>
-  <p class="aside">Xbox Adaptive and PlayStation Access controllers should work, but I haven’t tested them. <a href="https://github.com/gourneau/inputparty/issues">Tell me how yours does.</a></p>
- </div>
-</section>
-
-<section class="install" id="install" aria-labelledby="install-h">
- <div class="wrap two">
-  <div class="text">
-    <h2 id="install-h">Put it on your Mac.</h2>
-    <a class="button" href="https://github.com/gourneau/inputparty/releases/latest/download/InputParty.zip">Download InputParty</a>
-    <p>macOS 26 or later, on Apple silicon or Intel. Signed and notarized. Free, with no driver and no account.</p>
-  </div>
-  <ol>
-    <li><h3>Open it</h3><p>Unzip the download, move InputParty to Applications and open it.</p></li>
-    <li><h3>Connect your controller</h3><p>Use USB or Bluetooth, then click Use It in Setup. For a Proteus, just plug in its dongle.</p></li>
-    <li><h3>Give it one permission</h3><p>It lets the app click, type and move the pointer. Setup opens the right list in System Settings and shows you what to do there.</p></li>
-  </ol>
+  <p class="bananas">It also counts how far you’ve scrolled, in meters, feet and bananas.</p>
  </div>
 </section>
 
@@ -259,34 +279,29 @@
  <div class="wrap">
   <h2 id="q-h">Questions</h2>
   <dl>
-    <div><dt>Do I need a special controller?</dt><dd>No. If macOS sees it as a full gamepad, it should work. If you have one in a drawer, start there.</dd></div>
-    <div><dt>Can I still play games?</dt><dd>Yes. List your games under “Turn off in these apps” and your controller goes straight to the game. The Proteus in gamepad mode is the exception: macOS can’t read it, so most games can’t either.</dd></div>
-    <div><dt>Which permissions does it need?</dt><dd>Just one, so it can move the pointer and press keys for you. Depending on your version of macOS it’s called Accessibility, Device Control and Data Access, or System &amp; App Protection Override. A Proteus in HID mode acts as a keyboard and mouse, so it needs Input Monitoring too, to tell it apart from your own.</dd></div>
-    <div><dt>What about my privacy?</dt><dd>There’s no account. Stats, like how far you’ve scrolled, are stored only on your Mac, and you can turn them off. Once a day the app asks GitHub whether there’s a new version. You can turn that off too.</dd></div>
-    <div><dt>Can I type with it?</dt><dd>You can put almost any key on a button. For whole sentences, I talk instead, with <a href="https://dandy.run">Dandy</a>, my dictation app.</dd></div>
-    <div><dt>Will my mouse still work?</dt><dd>Yes. Your own mouse and trackpad keep working.</dd></div>
+    <div><dt>Will my mouse still work?</dt><dd>Yes. Your mouse, trackpad and keyboard keep working, so if you set a button up wrong you can always change it back.</dd></div>
+    <div><dt>Can I still play games?</dt><dd>Yes. Add a game to “Turn off in these apps” and InputParty steps aside while you play. (A Proteus in gamepad mode is the exception: macOS can’t read it, so most games can’t either.)</dd></div>
+    <div><dt>Why does it need permission?</dt><dd><p>So it can move the pointer and press keys for you. It’s one permission in System Settings, and Apple has renamed it twice:</p><ul><li>macOS 26: Accessibility</li><li>macOS 27: Device Control and Data Access</li><li>macOS 27.3: System &amp; App Protection Override. This one takes a few clicks and shows a long warning. Setup walks you through it.</li></ul><p>A Proteus in HID mode acts as a keyboard and mouse, so it needs Input Monitoring too.</p></dd></div>
+    <div><dt>Does it record what I type?</dt><dd>No. It looks at key presses only to tell a controller’s keys from your own. It doesn’t save or send what you type, and <a href="https://github.com/gourneau/inputparty">you can read the code</a>.</dd></div>
+    <div><dt>What does it send anywhere?</dt><dd>Once a day it asks GitHub if there’s a new version. You can turn that off. Your settings and stats stay on your Mac.</dd></div>
+    <div><dt>It’s connected, but nothing happens.</dt><dd>Click Use It in Setup. If you’ve already given it permission, choose “Setup &amp; permissions…” in its menu and click Restart InputParty. <a href="https://github.com/gourneau/inputparty#if-something-doesnt-work">More fixes</a></dd></div>
+    <div><dt>Can I type with it?</dt><dd>Keys and shortcuts, yes. For whole sentences I talk instead, with <a href="https://dandy.run">Dandy</a>, my dictation app.</dd></div>
+    <div><dt>How do I get rid of it?</dt><dd>Quit it from its menu, then drag InputParty from Applications to the Trash. You can take it off the permission list too.</dd></div>
   </dl>
-  <div class="josh">
-    <p>I have slight carpal tunnel, and using a mouse hurts my wrists. So I made this.</p>
-    <p>Josh Gourneau. <a href="https://github.com/gourneau/inputparty/blob/main/POST.md">Read the whole story</a></p>
-  </div>
  </div>
 </section>
 </main>
 </div>
 
 <footer class="wrap">
-  <p>InputParty is an independent project. It isn’t affiliated with or endorsed by Byowave, Microsoft, Sony, Nintendo or 8BitDo.</p>
-  <p><a href="https://github.com/gourneau/inputparty">Source code</a> <a href="https://github.com/gourneau/inputparty/releases">Releases</a> <a href="https://github.com/gourneau/inputparty/issues">Report a problem</a></p>
+  <p><a href="https://github.com/gourneau/inputparty">Source code</a> <a href="https://github.com/gourneau/inputparty/releases">Releases</a> <a href="https://github.com/gourneau/inputparty/issues">Report a problem</a> <a href="#main">Back to top</a></p>
+  <p>InputParty is an independent project. It isn’t affiliated with or endorsed by Byowave, Microsoft, Sony, Nintendo or 8BitDo. The Mac on this page is a drawing. Nothing here touches your real one.</p>
 </footer>
 
 <dialog id="picker" aria-labelledby="picker-title">
-  <div class="inner">
-    <h2 id="picker-title"></h2>
-    <div id="picker-list"></div>
-    <p id="picker-note"></p>
-    <form method="dialog"><button class="shut">Cancel</button></form>
-  </div>
+  <form method="dialog"><h2 id="picker-title"></h2><button class="shut">Cancel</button></form>
+  <div id="picker-list"></div>
+  <p id="picker-note"></p>
 </dialog>
 </body>
 </html>

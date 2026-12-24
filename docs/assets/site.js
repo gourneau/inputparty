@@ -1,5 +1,5 @@
 // InputParty site. Everything on this page is a demonstration: nothing here touches your
-// Mac, and a controller you connect is read by this page only, to light up the drawing.
+// Mac, and a controller you connect is read by this page only, to play with the drawing.
 (() => {
 'use strict';
 
@@ -97,49 +97,51 @@ const bodyShapes = d => `<path class="body" d="${d}"/><path class="contour" tran
 /* END DRAWING */
 
 const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => [...el.querySelectorAll(q)];
-const calm = matchMedia('(prefers-reduced-motion: reduce)'), roomy = matchMedia('(min-width: 48.8125em)');   // as in site.css
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), roomy = matchMedia('(min-width: 67.5em)');   // as in site.css
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = t => 1 - Math.pow(1 - t, 4);
+// One broken demo shouldn't take the others with it.
+const part = (name, run) => { try { run(); } catch (e) { console.error('InputParty page:', name, e); if (name === 'hero') noToys(); } };
 
-/* Jobs, all of them things InputParty can put on a button or a stick */
+/* Jobs, all of them things InputParty can put on a button or a stick: name, note, group */
 const JOBS = {
-  none: ['Not set'],
-  left: ['Left click', '', 'Mouse'], right: ['Right click', '', 'Mouse'], middle: ['Middle click', '', 'Mouse'],
-  back: ['Back', 'button 4', 'Mouse'], fwd: ['Forward', 'button 5', 'Mouse'],
-  lock: ['Left click', 'drag lock', 'Mouse'], slow: ['Slow mode', 'held', 'Mouse'],
-  ret: ['Return', '', 'Keyboard'], esc: ['Escape', '', 'Keyboard'], space: ['Space', '', 'Keyboard'], bksp: ['Backspace', 'repeats', 'Keyboard'],
-  copy: ['Copy', '⌘C', 'Keyboard'], paste: ['Paste', '⌘V', 'Keyboard'], undo: ['Undo', '⌘Z', 'Keyboard'], redo: ['Redo', '⇧⌘Z', 'Keyboard'],
-  save: ['Save', '⌘S', 'Keyboard'], close: ['Close tab', '⌘W', 'Keyboard'], tab: ['New tab', '⌘T', 'Keyboard'], find: ['Find', '⌘F', 'Keyboard'],
-  reload: ['Reload', '⌘R', 'Keyboard'], full: ['Full screen', '⌃⌘F', 'Keyboard'], f13: ['F13', '', 'Keyboard'],
-  mission: ['Mission Control', '', 'Mac'], expose: ['App Exposé', '', 'Mac'], desktop: ['Show Desktop', '', 'Mac'],
-  prevsp: ['Previous Space', '', 'Mac'], nextsp: ['Next Space', '', 'Mac'], lastapp: ['Last app', '⌘Tab', 'Mac'], nextwin: ['Next window', '⌘`', 'Mac'],
-  scrollheld: ['Scroll layer', 'held', 'Layer'], scrollgo: ['Scroll layer', 'switch', 'Layer'],
+  none: ['Nothing yet'],
+  left: ['Click', 'Press twice to double-click', 'Mouse'], right: ['Right click', 'Opens a menu', 'Mouse'], tab: ['New tab', '⌘T', 'Try one of these'],
+  close: ['Close tab', '⌘W', 'Try one of these'], mission: ['Show all windows', 'Mission Control', 'Try one of these'], space: ['Space bar', 'Plays and pauses video', 'Try one of these'],
+  lastapp: ['Last app', '⌘Tab', 'Try one of these'], esc: ['Escape', 'Backs out of things', 'Try one of these'],
+  middle: ['Middle click', '', 'Mouse'], lock: ['Click and hold on', 'Drag lock', 'Mouse'], slow: ['Slow the pointer', 'While you hold it', 'Mouse'],
+  back: ['Back', '⌘[', 'Keyboard'], fwd: ['Forward', '⌘]', 'Keyboard'], reload: ['Reload', '⌘R', 'Keyboard'], find: ['Find', '⌘F', 'Keyboard'],
+  ret: ['Return', '', 'Keyboard'], bksp: ['Backspace', 'Can repeat', 'Keyboard'], copy: ['Copy', '⌘C', 'Keyboard'], paste: ['Paste', '⌘V', 'Keyboard'],
+  undo: ['Undo', '⌘Z', 'Keyboard'], redo: ['Redo', '⇧⌘Z', 'Keyboard'], save: ['Save', '⌘S', 'Keyboard'], vfull: ['Full-screen video', 'F, in many players', 'Keyboard'], full: ['Full-screen window', '⌃⌘F', 'Keyboard'],
+  desktop: ['Show the desktop', '', 'Mac'], expose: ['This app’s windows', 'App Exposé', 'Mac'], prevsp: ['Desktop to the left', 'Previous Space', 'Mac'], nextsp: ['Desktop to the right', 'Next Space', 'Mac'], nextwin: ['Next window', '⌘`', 'Mac'],
+  scrollheld: ['Scroll while held', 'Let go to point again', 'The stick'], scrollgo: ['Switch to scrolling', '', 'The stick'],
 };
-const STICKS = {   // "by layer" is the app's Follows the layer; the others stay the same in every layer
-  follow: ['Pointer', 'by layer'], point: ['Pointer', 'always'], scroll: ['Scroll', 'always'], volume: ['Volume', 'always'],
-  apps: ['Apps', 'always'], spaces: ['Spaces', 'always'],
+const STICKS = {
+  follow: ['Move the pointer', 'Press it in to scroll'], point: ['Always move the pointer', ''], scroll: ['Always scroll', ''], volume: ['Change the volume', ''], apps: ['Switch apps', ''], spaces: ['Switch desktops', ''],
 };
-const MODE = { next: ['Next layer'], nextheld: ['Next layer', 'held'] };   // the app's mode button
+const MODE = { next: ['Switch to scrolling', 'And back'] };   // the app's mode button
 const PAIRS = {
-  DLR: { arrows: ['Left, right', 'arrows'], tabs: ['Switch tabs', '⌃Tab'], spaces: ['Switch Spaces', ''], histo: ['Back, forward', ''], word: ['Word by word', '⌥←→'], none: ['Not set'] },
-  DUD: { arrows: ['Up, down', 'arrows'], pages: ['Page up, down', ''], ends: ['Home, End', ''], undo: ['Redo, undo', ''], none: ['Not set'] },
+  DLR: { arrows: ['Arrow keys', 'Left and right'], tabs: ['Switch tabs', '⌃Tab'], spaces: ['Switch desktops', ''], histo: ['Back and forward', ''], word: ['Word by word', '⌥← ⌥→'], none: ['Nothing yet'] },
+  DUD: { arrows: ['Arrow keys', 'Up and down'], pages: ['Page up, page down', ''], ends: ['Top and bottom', 'Home and End'], none: ['Nothing yet'] },
 };
+// What a gamepad does the first time you use it with the app. The others are ideas.
 const base = { LS: 'follow', RS: 'follow', L3: 'next', DLR: 'arrows', DUD: 'arrows', A: 'left', B: 'right', X: 'none', Y: 'none', LB: 'none', RB: 'none', LT: 'none', RT: 'none', VIEW: 'none', MENU: 'ret' };
+const free = Object.fromEntries(Object.keys(base).map(k => [k, 'none']));
 const SETUPS = {
-  fresh: base,
-  browse: { ...base, RS: 'scroll', DLR: 'tabs', DUD: 'pages', X: 'close', Y: 'tab', LB: 'back', RB: 'fwd', LT: 'slow', RT: 'lastapp', VIEW: 'reload' },
-  couch: { ...base, RS: 'volume', A: 'space', B: 'esc', X: 'left', Y: 'full', LB: 'prevsp', RB: 'nextsp', LT: 'slow', RT: 'scrollheld', VIEW: 'mission' },
-  edit: { ...base, RS: 'scroll', A: 'lock', X: 'undo', Y: 'redo', LB: 'copy', RB: 'paste', LT: 'slow', RT: 'bksp', VIEW: 'save', DLR: 'word' },
+  fresh: { app: 'web', jobs: base, key: ['LS', 'L3', 'A', 'B', 'Y'], cue: 'LS' },
+  browse: { app: 'web', jobs: { ...base, RS: 'scroll', DLR: 'tabs', DUD: 'pages', X: 'close', Y: 'tab', LB: 'back', RB: 'fwd', LT: 'slow', RT: 'lastapp', VIEW: 'reload' }, key: ['LS', 'LB', 'DLR', 'A', 'X', 'Y', 'RS'], cue: 'Y', say: 'Tabs under your thumb.', hint: 'This one’s an idea. You’d set it up in the app, one button at a time.' },
+  couch: { app: 'video', jobs: { ...base, RS: 'volume', A: 'space', B: 'esc', X: 'left', Y: 'vfull', VIEW: 'mission' }, names: { A: 'Play, pause', B: 'Leave full screen', DLR: 'Skip back, ahead', DUD: 'Volume up, down' }, key: ['LS', 'DLR', 'A', 'B', 'Y', 'RS'], cue: 'A', say: 'Lean back.', hint: 'An idea to set up in the app. It works in players that use these keys, and many do.' },
+  one: { app: 'web', jobs: { ...free, LS: 'follow', L3: 'next', LB: 'left', LT: 'right', DLR: 'tabs', DUD: 'pages' }, key: ['LS', 'L3', 'LB', 'LT', 'DUD'], cue: 'LS', say: 'It’s all under your left hand.', hint: 'An idea to set up in the app. It can all be on the right instead.' },
 };
-const CONTROL = { LS: 'Left stick', RS: 'Right stick', L3: 'Stick click', DLR: 'D-pad', DUD: 'D-pad' };
+SETUPS.oneProteus = { ...SETUPS.fresh, say: 'Built for this.', hint: 'Stick and buttons sit close enough for one hand, just as it comes.' };
+const CONTROL = { LS: 'Left stick', RS: 'Right stick', L3: 'Left stick click', DLR: 'D-pad, left and right', DUD: 'D-pad, up and down' };
 const ELEMENT = { L3: 'LS', DLR: 'DPAD', DUD: 'DPAD' };
 const table = id => id === 'LS' || id === 'RS' ? STICKS : id === 'L3' ? MODE : PAIRS[id] || JOBS;
 
-const state = { pad: 'xbox', on: 'A', jobs: { ...SETUPS.browse } };
-const say = text => { $('#said').textContent = text; };
-const spoken = id => CONTROL[id] ? CONTROL[id] + (id === 'DLR' ? ' left and right' : id === 'DUD' ? ' up and down' : '') : PADS[state.pad].keys[id];
-const jobWords = id => { const j = table(id)[state.jobs[id]]; return j[0] + (j[1] ? ` (${j[1]})` : ''); };
+const state = { pad: 'xbox', setup: 'fresh', on: 'LS', layer: 'pointer', jobs: { ...base }, names: {}, all: false, picked: false };
+const spoken = id => CONTROL[id] || PADS[state.pad].keys[id];
+const jobName = id => id === 'L3' && state.layer === 'scroll' ? 'Switch to pointing' : state.names[id] || ((id === 'LS' || id === 'RS') && state.jobs[id] === 'follow' && state.layer === 'scroll' ? 'Scroll' : (table(id)[state.jobs[id]] || JOBS.none)[0]);
 const chip = id => {
   if (state.pad === 'playstation' && FACE[id]) return `<svg viewBox="-13 -13 26 26" class="shape">${SHAPES[FACE[id]]}</svg>`;
   if (id === 'DLR' || id === 'DUD') return `<svg viewBox="-13 -13 26 26"><path class="arr" d="${id === 'DLR' ? 'M-9,0 l7,-5.500 v11z M9,0 l-7,-5.500 v11z' : 'M0,-9 l5.500,7 h-11z M0,9 l5.500,-7 h-11z'}"/></svg>`;
@@ -149,56 +151,26 @@ const chip = id => {
   return t === 'Minus' ? '−' : t === 'Plus' ? '+' : t;
 };
 
+let press = () => {}, onPad = [], live = { press: null, stick: null };
+
+part('hero', () => {
 /* The main drawing */
-const stage = $('#stage'), svg = $('#drawing');
+const stage = $('#stage'), svg = $('#drawing'), spot = $('#spot'), mac = new LittleMac($('#mac'));
 const lists = { left: $('.labels.left'), right: $('.labels.right') };
 const labels = {}, wires = {};
 const NS = 'http://www.w3.org/2000/svg';
 
-const setup = () => {
-  svg.removeAttribute('viewBox');
-  for (const side of ['left', 'right']) {
-    lists[side].textContent = '';
-    for (const [id] of PADS.xbox[side]) {
-      const li = document.createElement('li');
-      li.innerHTML = '<button type="button" class="label" aria-haspopup="dialog"><span class="chip" aria-hidden="true"></span><span class="job"></span><span class="more"></span></button>';
-      const b = li.firstChild;
-      b.addEventListener('click', () => openPicker(id));
-      b.addEventListener('pointerenter', () => light(id));
-      b.addEventListener('focus', () => light(id));
-      labels[id] = li;
-      const g = document.createElementNS(NS, 'g');
-      g.setAttribute('class', 'wire');
-      g.innerHTML = '<path class="run"/><circle class="end" r="3.500"/><circle class="pulse" r="7"/>';
-      $('#wires').append(g);
-      wires[id] = g;
-    }
-  }
-  for (const el of $$('.c', svg)) {
-    const id = el.dataset.d;
-    el.addEventListener('pointerenter', () => light(id === 'DPAD' ? 'DLR' : id));
-    el.addEventListener('click', e => {
-      let to = id;
-      if (id === 'DPAD') {
-        const r = el.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-        to = Math.abs(x) >= Math.abs(y) ? 'DLR' : 'DUD';
-      }
-      light(to); openPicker(to);
-    });
-  }
-};
-
 const paint = id => {
-  const b = labels[id].firstChild, [name, more] = table(id)[state.jobs[id]];
-  $('.chip', b).innerHTML = chip(id);
-  $('.job', b).textContent = name;
-  $('.more', b).textContent = more || '';
-  b.setAttribute('aria-label', `${spoken(id)}: ${jobWords(id)}. Change`);
+  const li = labels[id], name = jobName(id), who = spoken(id), printed = /^[A-Z]{1,2}$/.test(who) && !(state.pad === 'playstation' && FACE[id]);
+  $('.chip', li).innerHTML = chip(id);
+  $('small', li).textContent = printed || $('.chip', li).textContent === who ? '' : who;
+  $('small', li).hidden = !$('small', li).textContent;
+  $('.job', li).textContent = name;
+  $('.label', li).setAttribute('aria-label', `${who}: ${name}`);
+  $('.edit', li).setAttribute('aria-label', `Change ${who}`);
   const empty = state.jobs[id] === 'none';
-  labels[id].classList.toggle('empty', empty);
-  wires[id].classList.toggle('empty', empty);
+  li.classList.toggle('empty', empty); wires[id].classList.toggle('empty', empty);
 };
-
 const light = id => {
   state.on = id;
   for (const k in labels) { labels[k].classList.toggle('on', k === id); wires[k].classList.toggle('on', k === id); }
@@ -209,39 +181,26 @@ const light = id => {
 
 // Where everything belongs for the chosen controller, in pixels.
 const goal = () => {
-  const p = PADS[state.pad], box = stage.getBoundingClientRect(), wide = roomy.matches;
-  const L = lists.left.getBoundingClientRect(), R = lists.right.getBoundingClientRect();
-  const room = wide ? R.left - L.right : box.width;
-  const s = (wide ? Math.min(1.12, (room - 56) / 560) : Math.min(1, (box.width - 8) / 560)) * p.scale;
-  const cx = wide ? (L.right + R.left) / 2 - box.left : box.width / 2;
-  const cy = wide ? box.height / 2 + 26 * s : L.top - box.top - 26 - 184 * s / p.scale * (state.pad === 'proteus' ? .62 : 1);
+  const p = PADS[state.pad], box = stage.getBoundingClientRect(), q = spot.getBoundingClientRect();
+  const s = Math.min((q.width - 8) / 570, q.height / 356) * p.scale;
+  const cx = q.left - box.left + q.width / 2, cy = q.top - box.top + q.height * (state.pad === 'proteus' ? .42 : .47);
   const out = { cx, cy, s, el: {}, line: {}, top: {} };
   for (const id of [...BACK, ...FRONT]) { const a = p.at[id]; out.el[id] = a ? [...a, 1] : null; }
-  for (const side of ['left', 'right']) {
+  if (roomy.matches) for (const side of ['left', 'right']) {
     const sign = side === 'left' ? -1 : 1;
     for (const [id, a, via, exit] of p[side]) {
-      const px = q => [cx + q[0] * s, cy + q[1] * s];
-      const r = labels[id].firstChild.getBoundingClientRect(), shift = labels[id]._dy || 0;
+      if (labels[id].hidden) continue;
+      const px = v => [cx + v[0] * s, cy + v[1] * s], r = labels[id].getBoundingClientRect(), shift = labels[id]._dy || 0;
       const y = r.bottom - box.top - 1 - shift, x = (side === 'left' ? r.right : r.left) - box.left;
       out.top[id] = r.top - box.top - shift;
-      const from = px(a), v = via.map(px);
-      if (wide) {
-        const door = px([sign * p.edge, exit]);
-        if (!v.length && Math.abs(y - door[1]) < 8) from[1] = door[1] = y;   // no tiny kinks
-        const dx = Math.min(Math.abs(y - door[1]), Math.abs(x - door[0]));
-        out.line[id] = [from, v[0] || from, v[1] || v[0] || from, door, [door[0] + sign * dx, y], [x, y]];
-      } else {
-        const gx = box.width / 2, down = L.top - box.top - 14;
-        // Down from the control, or first out to the side when another one is in the way.
-        const aside = BACK.includes(id) ? sign * 274 / p.scale : FACE[id] && a[1] === Math.min(...Object.keys(FACE).map(k => p.at[k][1])) ? Math.max(...Object.keys(FACE).map(k => p.at[k][0])) + 25 : a[0];
-        const out0 = px([aside, a[1]]);
-        out.line[id] = [from, out0, [out0[0], down], [gx, down], [gx, y], [x, y]];
-      }
+      const from = px(a), v = via.map(px), door = px([sign * p.edge, exit]);
+      if (!v.length && Math.abs(y - door[1]) < 8) from[1] = door[1] = y;   // no tiny kinks
+      const dx = Math.min(Math.abs(y - door[1]), Math.abs(x - door[0]));
+      out.line[id] = [from, v[0] || from, v[1] || v[0] || from, door, [door[0] + sign * dx, y], [x, y]];
     }
   }
   return out;
 };
-
 let now = null, raf = 0;
 const polylines = {};
 const sample = pad => polylines[pad] ||= (() => {
@@ -267,34 +226,156 @@ const show = f => {
     e.setAttribute('cx', l[0][0]); e.setAttribute('cy', l[0][1]);
   }
 };
-const settle = () => { cancelAnimationFrame(raf); for (const id in labels) { labels[id]._dy = 0; labels[id].style.transform = ''; } show(goal()); setBody(mirror(PADS[state.pad].body)); };
 const setBody = d => { for (const q of ['.body', '.contour']) $('#shell ' + q).setAttribute('d', d); };
+const settle = () => { cancelAnimationFrame(raf); raf = 0; for (const id in labels) { labels[id]._dy = 0; labels[id].style.transform = ''; } show(goal()); setBody(mirror(PADS[state.pad].body)); };
 
+const setup = () => SETUPS[state.setup === 'one' && state.pad === 'proteus' ? 'oneProteus' : state.setup];
 const order = () => {
-  const p = PADS[state.pad];
+  const p = PADS[state.pad], key = setup().key;
   for (const side of ['left', 'right']) {
     const have = p[side].map(l => l[0]);
-    for (const [id] of PADS.xbox[side]) labels[id].hidden = !have.includes(id);
+    for (const [id] of PADS.xbox[side]) labels[id].hidden = !have.includes(id) || !(state.all || key.includes(id) || state.jobs[id] !== setup().jobs[id]);
     for (const id of have) lists[side].append(labels[id]);
   }
-  const away = [...PADS.xbox.left, ...PADS.xbox.right].map(l => l[0]).filter(id => labels[id].hidden && state.jobs[id] !== 'none');
-  $('#away').textContent = away.length ? `This build has no ${away.map(spoken).join(', ').replace(/, ([^,]*)$/, ' or $1')}. Their jobs are kept for your other controllers.` : '';
+  const all = [...PADS.xbox.left, ...PADS.xbox.right].map(l => l[0]), have = [...p.left, ...p.right].map(l => l[0]);
+  const away = all.filter(id => !have.includes(id) && state.jobs[id] !== 'none' && key.includes(id));
+  $('#away').textContent = away.length ? `The Proteus drawn here has no ${away.map(spoken).join(', ').replace(/, ([^,]*)$/, ' or $1')}. Yours might.` : '';
+};
+
+/* What to try next, and what just happened. One step at a time. */
+const words = { did: $('#did'), next: $('#next'), hint: $('#hint'), offer: $('#offer') };
+const tell = (did, next, hint) => {
+  if (did !== undefined && words.did.textContent !== did) words.did.textContent = did;
+  if (next !== undefined && words.next.textContent !== next) words.next.textContent = next;
+  if (hint !== undefined) words.hint.textContent = hint;
+};
+const offer = (...items) => {
+  const had = words.offer.contains(document.activeElement);
+  words.offer.textContent = '';
+  for (const [text, run, quiet] of items) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'button' + (quiet ? ' line' : ''); b.textContent = text;
+    b.addEventListener('click', run); words.offer.append(b);
+  }
+  if (had && !items.length && !labels[state.on].hidden) $('.label', labels[state.on]).focus({ preventScroll: true });
+};
+const GIFTS = [['New tab', 'tab'], ['Show all windows', 'mission'], ['Last app', 'lastapp']];
+let step = 0, missed = 0;
+const lesson = did => {
+  const n = id => PADS[state.pad].keys[id];
+  const s = [
+    ['LS', 'Push the stick.', 'Click the orange one. Or connect your own controller and use that. No download needed.'],
+    ['A', `Now press ${n('A')}.`, 'That’s your click.'],
+    ['L3', 'Press the stick in.', 'It clicks, like a button. Your thumb never leaves it.'],
+    ['LS', 'Push it again.', 'Same stick. Now it scrolls.'],
+    ['Y', `Now you pick. What should ${n('Y')} do?`, ''],
+    ['Y', `Press ${n('Y')}.`, 'You just changed a button.'],
+    [state.on, 'That’s the whole idea.', 'Every button works like this. Change any of them, or try one of the others here.'],
+  ][step];
+  if (step === 1 || step === 2) setLayer('pointer');
+  tell(did, s[1], s[2]); light(s[0]);
+  if (step === 4) offer(...GIFTS.map(([text, job]) => [text, () => { step = 5; give('Y', job); offer(); lesson(''); }]));
+  else if (step === 6) offer(['Start again', () => chooseSetup('fresh'), true]);
+  else offer();
+};
+// Did that press finish the step?
+const advance = (id, did) => {
+  if (state.setup !== 'fresh') return tell(did, 'Now try the others.');
+  const kind = stickKind(id);
+  if (step === 1 && state.jobs[id] === 'left' && /Nothing under/.test(did) && !missed++) return tell(did, undefined, `Push the stick until the pointer’s on the cuttlefish, then press ${spoken(id)}.`);
+  const done = [kind === 'pointer' || kind === 'scroll', state.jobs[id] === 'left', id === 'L3' && state.layer === 'scroll', kind === 'scroll', false, id === 'Y', false][step];
+  if (done) { step++; lesson(did); } else tell(did);
+};
+
+/* Pressing things */
+const stickKind = id => ({ follow: state.layer, point: 'pointer' }[state.jobs[id]] || (id === 'LS' || id === 'RS' ? state.jobs[id] : ''));
+const setLayer = to => { state.layer = to; mac.job(to === 'scroll' ? 'Scroll' : 'Pointer'); for (const id of ['LS', 'RS', 'L3']) paint(id); };
+const LEAN = { up: [0, -9], down: [0, 9], left: [-9, 0], right: [9, 0] };
+const cap = (id, x, y) => { const c = $(`[data-d=${id}] .cap`, svg); c.style.transform = x || y ? `translate(${x}px,${y}px)` : ''; };
+const sink = (id, ms) => { const c = $(`[data-d=${ELEMENT[id] || id}]`, svg); c.classList.add('down'); if (ms) setTimeout(() => c.classList.remove('down'), ms); };
+const pulse = id => {
+  if (calm.matches || !now?.line[id]) return;
+  const dot = $('.pulse', wires[id]);
+  dot.style.offsetPath = `path("${$('.run', wires[id]).getAttribute('d')}")`;
+  dot.animate([{ offsetDistance: '0%', opacity: 1 }, { offsetDistance: '100%', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.3,.2,.2,1)' });
+};
+press = (id, dir = 1, real = false) => {
+  const job = state.jobs[id];
+  light(id); pulse(id); if (!real) sink(id, 160);
+  let did;
+  if (id === 'LS' || id === 'RS') {
+    const kind = stickKind(id);
+    if (!real) { cap(id, ...(kind === 'pointer' ? [-7, -5] : LEAN[kind === 'volume' ? 'up' : 'down'])); setTimeout(() => cap(id), 320); }
+    did = kind === 'pointer' ? mac.hop() : kind === 'scroll' ? mac.scroll(130, true) : kind ? mac.stick(kind, kind === 'volume' ? 'up' : 'right') : 'Nothing yet. Give it a job.';
+  } else if (job === 'next') { setLayer(state.layer === 'scroll' ? 'pointer' : 'scroll'); did = state.layer === 'scroll' ? 'Click. Now the stick scrolls.' : 'Click. Now it moves the pointer.'; }
+  else if (job === 'scrollgo') { setLayer('scroll'); did = 'Now the stick scrolls.'; }
+  else if (job === 'scrollheld') did = 'While you hold it, the stick scrolls.';
+  else if (job === 'slow') did = 'While you hold it, the pointer slows down.';
+  else did = mac.do(id === 'DUD' && job === 'arrows' ? 'updown' : id === 'DLR' && job === 'spaces' ? (dir > 0 ? 'nextsp' : 'prevsp') : job, dir);
+  if (did && words.did.textContent === did) words.did.textContent = '';   // so it's announced again
+  advance(id, did);
+};
+
+// A line pulls back to its control, then runs out again to its new job.
+const rerun = (id, wait = 0) => {
+  const li = labels[id], text = $('.job', li).textContent;
+  paint(id);
+  const run = $('.run', wires[id]);
+  if (calm.matches || li.hidden || !wires[id].getClientRects().length || $('.job', li).textContent === text) return;
+  const n = run.getTotalLength();
+  li.classList.add('swap');
+  run.animate([{ strokeDasharray: `${n} ${n}`, strokeDashoffset: 0 }, { strokeDasharray: `${n} ${n}`, strokeDashoffset: n }], { duration: 170, delay: wait, easing: 'ease-in', fill: 'both' })
+    .finished.then(a => {
+      a.cancel(); li.classList.remove('swap');
+      run.animate([{ strokeDasharray: `${n} ${n}`, strokeDashoffset: n }, { strokeDasharray: `${n} ${n}`, strokeDashoffset: 0 }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' });
+    }, () => li.classList.remove('swap'));
+};
+let crossed = {}, owner = null;
+const letGo = () => {   // a new setup, demo or controller ends whatever was held down
+  state.slow = false; crossed = {};
+  if (state.holding) { state.holding = false; setLayer('pointer'); }
+  for (const c of $$('.c.down', svg)) c.classList.remove('down');
+  cap('LS'); cap('RS');
+  if (owner) for (const id of ['B', 'LS', 'RS']) owner(id, false, 0, 0, 0);
+};
+const give = (id, job, name) => {
+  letGo(); state.jobs[id] = job; state.names[id] = name;
+  order(); settle(); rerun(id); light(labels[id].hidden ? setup().cue : id);
+};
+
+const chooseSetup = name => {
+  letGo();
+  state.setup = name;
+  $(`[name=setup][value=${name}]`).checked = true;
+  const s = setup();
+  state.jobs = { ...s.jobs }; state.names = { ...s.names };
+  mac.reset(s.app); setLayer('pointer');
+  order(); settle();
+  let i = 0;
+  for (const id in labels) rerun(id, 18 * i++);
+  step = missed = 0;
+  if (name === 'fresh') return lesson('');
+  light(s.cue); offer();
+  tell(s.say, s.cue === 'LS' ? 'Push the stick.' : `Press ${spoken(s.cue)}.`, s.hint);
 };
 
 const choosePad = pad => {
   if (pad === state.pad) return;
+  letGo();
   const from = now, was = sample(state.pad);
   state.pad = pad;
+  if (state.setup === 'one') { state.jobs = { ...setup().jobs }; tell(setup().say, 'Push the stick.', setup().hint); }
   order();
   for (const id in labels) paint(id);
-  for (const c of $$('.c', svg)) if (FACE[c.dataset.d]) c.innerHTML = face(pad, c.dataset.d);
+  for (const c of $$('.c', svg)) if (FACE[c.dataset.d]) c.innerHTML = '<circle class="hit" r="23"/>' + face(pad, c.dataset.d);
   for (const g of $$('[data-detail]', svg)) g.classList.toggle('here', g.dataset.detail === pad);
-  if (labels[state.on].hidden) light('A'); else light(state.on);
+  light(labels[state.on].hidden ? 'A' : state.on);
+  for (const run of onPad) run();
+  if (state.setup === 'fresh') lesson(); else if (state.setup !== 'one' && setup().cue !== 'LS') tell(setup().say, `Press ${spoken(setup().cue)}.`);
   const to = goal(), will = sample(pad);
-  say(`${PADS[pad].name} controller. The jobs stay the same.`);
   cancelAnimationFrame(raf);
   if (calm.matches || !from) return settle();
-  const start = performance.now(), D = 620;
+  const start = performance.now(), D = 520;
   const frame = t0 => {
     const raw = clamp((t0 - start) / D, 0, 1), t = ease(raw);
     const f = { cx: mix(from.cx, to.cx, t), cy: mix(from.cy, to.cy, t), s: mix(from.s, to.s, t), el: {}, line: {}, top: {} };
@@ -317,203 +398,286 @@ const choosePad = pad => {
   raf = requestAnimationFrame(frame);
 };
 
-// A line pulls back to its control, then runs out again to its new job.
-const rerun = (id, wait = 0) => {
-  const run = $('.run', wires[id]);
-  if (calm.matches || !wires[id].getClientRects().length) return paint(id);
-  const n = run.getTotalLength(), label = labels[id].firstChild;
-  label.classList.add('swap');
-  run.animate([{ strokeDasharray: `${n} ${n}`, strokeDashoffset: 0 }, { strokeDasharray: `${n} ${n}`, strokeDashoffset: n }], { duration: 170, delay: wait, easing: 'ease-in', fill: 'both' })
-    .finished.then(a => {
-      paint(id); a.cancel(); label.classList.remove('swap');
-      run.animate([{ strokeDasharray: `${n} ${n}`, strokeDashoffset: n }, { strokeDasharray: `${n} ${n}`, strokeDashoffset: 0 }], { duration: 420, easing: 'cubic-bezier(.16,1,.3,1)' });
-    }, () => {});
-};
-const chooseSetup = name => {
-  const before = state.jobs;
-  state.jobs = { ...SETUPS[name] };
-  let i = 0;
-  for (const id in labels) if (before[id] !== state.jobs[id]) rerun(id, 18 * i++);
-  order();
-};
-const pulse = id => {
-  if (!wires[id] || !now.line[id]) return;
-  light(id);
-  if (calm.matches) return;
-  const dot = $('.pulse', wires[id]);
-  dot.style.offsetPath = `path("${$('.run', wires[id]).getAttribute('d')}")`;
-  dot.animate([{ offsetDistance: '0%', opacity: 1 }, { offsetDistance: '100%', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.3,.2,.2,1)' });
-};
-
 /* Choosing a job */
 const picker = $('#picker');
+let asked = 'A';
+picker.addEventListener('close', () => $('.edit', labels[asked]).focus({ preventScroll: true }));
+picker.addEventListener('click', e => { if (e.target === picker) picker.close(); });
 const openPicker = id => {
-  const t = table(id), groups = {};
+  asked = id;
+  const t = table(id), groups = {}, few = 'Try one of these';
   for (const k in t) if (k !== 'none') (groups[t[k][2] || ''] ||= []).push(k);
+  if (t === JOBS) groups.Mouse.splice(2, 0);
   if (t.none) (groups.Nothing ||= []).push('none');
-  $('#picker-title').textContent = `What should ${CONTROL[id] ? 'the ' : ''}${id === 'L3' ? 'stick click' : spoken(id).replace(/^(Left|Right) stick/, m => m.toLowerCase())} do?`;
-  $('#picker-note').textContent = t === JOBS ? 'A few of the choices. In the app you can record any shortcut.' : t === STICKS ? 'By layer: it starts as the pointer, and pressing the stick changes its job. One stick can point while the other scrolls.' : t === MODE ? 'One button steps through your layers. In the app it can be any button.' : 'In the app, each direction is a button of its own.';
-  const list = $('#picker-list');
+  $('#picker-title').textContent = id === 'L3' ? 'What should pressing the stick do?' : `What should ${CONTROL[id] ? 'the ' + spoken(id).split(',')[0].replace(/^[LR]/, m => m.toLowerCase()) : spoken(id)} do?`;
+  $('#picker-note').textContent = t === JOBS ? 'A few of the choices. In the app you can record any shortcut.' : t === MODE ? 'In the app, any button can do this, and it can step through more than two.' : t === STICKS ? 'One stick can point while the other scrolls.' : 'In the app, each direction is a button of its own.';
+  const list = $('#picker-list'), names = t === JOBS ? [few, ...Object.keys(groups).filter(g => g !== few)] : Object.keys(groups);
   list.textContent = '';
-  for (const g in groups) {
+  let rest = null;
+  names.forEach((g, i) => {
     const box = document.createElement('div');
     box.className = 'group'; box.setAttribute('role', 'group');
-    if (g) { const h = document.createElement('h3'); h.textContent = g; h.id = 'g-' + g; box.append(h); box.setAttribute('aria-labelledby', h.id); }
+    if (g) { const h = document.createElement('h3'); h.textContent = g; h.id = 'g' + i; box.append(h); box.setAttribute('aria-labelledby', h.id); }
     for (const k of groups[g]) {
       const b = document.createElement('button');
-      b.type = 'button';
-      b.innerHTML = '<span></span><small></small>';
+      b.type = 'button'; b.innerHTML = '<span></span><small></small>';
       b.firstChild.textContent = t[k][0]; b.lastChild.textContent = t[k][1] || '';
       if (state.jobs[id] === k) b.setAttribute('aria-current', 'true');
       b.addEventListener('click', () => {
+        const was = state.jobs[id], named = state.names[id];
         picker.close();
-        if (state.jobs[id] === k) return;
-        state.jobs[id] = k;
-        rerun(id);
-        for (const r of $$('[name=setup]')) r.checked = false;
-        say(`${spoken(id)} is now ${jobWords(id)}.`);
+        if (was === k) return;
+        give(id, k);
+        const say = k === 'none' ? `${spoken(id)} does nothing now.` : `Done. It’s “${jobName(id)}” now.`;
+        if (state.setup === 'fresh') step = 6;
+        tell(say, k === 'none' ? 'Change it back any time.' : id === 'LS' || id === 'RS' ? `Push the ${spoken(id).toLowerCase()}.` : id === 'L3' ? 'Press the stick in.' : `Press ${spoken(id).replace(/^D/, 'the D').split(',')[0]}.`, '');
+        offer(['Undo', () => { give(id, was, named); offer(); tell('Changed back.', `${spoken(id)}: ${jobName(id)}`, ''); }, true]);
       });
       box.append(b);
     }
-    list.append(box);
-  }
+    if (t === JOBS && i === 1) {   // six to begin with, the rest one press away
+      rest = document.createElement('div'); rest.hidden = !names.slice(1).some(n => groups[n].includes(state.jobs[id]) && state.jobs[id] !== 'none');
+      const more = document.createElement('button');
+      more.type = 'button'; more.className = 'button line'; more.textContent = 'More jobs'; more.hidden = !rest.hidden;
+      more.addEventListener('click', () => { rest.hidden = false; more.hidden = true; $('button', rest).focus(); });
+      list.append(more, rest);
+    }
+    (rest || list).append(box);
+  });
+  picker.style.margin = '';
   picker.showModal();
-  const r = labels[id].firstChild.getBoundingClientRect(), w = picker.offsetWidth, h = picker.offsetHeight;
-  if (roomy.matches) {
-    const left = labels[id].parentNode === lists.left ? r.left : r.right - w;
-    picker.style.left = clamp(left, 12, innerWidth - w - 12) + 'px';
-    picker.style.top = clamp(r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6, 12, Math.max(12, innerHeight - h - 12)) + 'px';
-  } else picker.style.left = picker.style.top = '';
-  picker.onclose = () => labels[id].firstChild.focus({ preventScroll: true });
-  ($('[aria-current]', list) || $('button', list)).focus();
+  picker.scrollTop = 0;
+  if (roomy.matches) picker.style.margin = labels[id].parentNode === lists.left ? 'auto 24px auto auto' : 'auto auto auto 24px';   // clear of the button being changed
+  const at = $('[aria-current]', list);
+  (at && !at.closest('[hidden]') ? at : $('.group button', list)).focus();
 };
-picker.addEventListener('click', e => { if (e.target === picker) picker.close(); });
 
-setup(); order();
+/* Build it */
+svg.removeAttribute('viewBox');
+for (const side of ['left', 'right']) {
+  lists[side].textContent = '';
+  for (const [id] of PADS.xbox[side]) {
+    const li = document.createElement('li');
+    li.innerHTML = '<button type="button" class="label"><span class="chip" aria-hidden="true"></span><span><small></small><span class="job"></span></span></button><button type="button" class="edit" aria-haspopup="dialog">Change</button>';
+    $('.label', li).addEventListener('click', () => press(id));
+    $('.edit', li).addEventListener('click', () => { light(id); openPicker(id); });
+    if (id === 'LS' || id === 'RS') $('.label', li).addEventListener('keydown', e => {
+      const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+      if (!d || e.altKey || e.metaKey || e.ctrlKey) return;
+      e.preventDefault(); steer(id, d[0], d[1], .05); cap(id, d[0] * 9, d[1] * 9); clearTimeout(li._t); li._t = setTimeout(() => cap(id), 160);
+    });
+    if (id === 'LS' || id === 'RS') $('.label', li).addEventListener('keyup', () => { crossed[id] = false; });
+    labels[id] = li;
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'wire');
+    g.innerHTML = '<path class="run"/><circle class="end" r="3.500"/><circle class="pulse" r="7"/>';
+    $('#wires').append(g);
+    wires[id] = g;
+  }
+}
+for (const el of $$('.c', svg)) if (FACE[el.dataset.d]) el.insertAdjacentHTML('afterbegin', '<circle class="hit" r="23"/>');
+
+/* A stick held over: dragged here, or on a real controller. dt is in seconds. */
+const steer = (id, x, y, dt) => {
+  const kind = stickKind(id), far = Math.min(1, Math.hypot(x, y));
+  if (!kind || kind === 'none') return;
+  let did;
+  if (kind === 'pointer') { const v = (state.slow ? 90 : 330) * far * dt; did = mac.move(x * v, y * v); }
+  else if (kind === 'scroll') did = Math.abs(y) > .15 ? mac.scroll(y * far * 420 * dt) : undefined;
+  else if (kind === 'volume') did = Math.abs(y) > .15 ? mac.loud(-y * 60 * dt) : undefined;
+  else if (!crossed[id] && far > .6) { crossed[id] = true; did = mac.stick(kind, Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up'); }
+  if (did && state.on !== id && !(state.setup === 'fresh' && step < 6)) light(id);
+  if (did) advance(id, did);
+};
+let drag = null;
+const pull = last => t => {
+  if (!drag) return;
+  if (drag.moved) steer(drag.id, drag.x, drag.y, Math.min(.05, (t - last) / 1000));
+  requestAnimationFrame(pull(t));
+};
+for (const el of $$('.c', svg)) {
+  const id = el.dataset.d;
+  if (id === 'LS' || id === 'RS') {
+    el.addEventListener('pointerdown', e => { if (e.button || drag) return; el.setPointerCapture(e.pointerId); drag = { id, x: 0, y: 0, x0: e.clientX, y0: e.clientY }; svg.classList.add('live'); requestAnimationFrame(pull(performance.now())); });
+    el.addEventListener('pointermove', e => {
+      if (!drag || drag.id !== id) return;
+      const dx = (e.clientX - drag.x0) / 34, dy = (e.clientY - drag.y0) / 34, d = Math.max(1, Math.hypot(dx, dy));
+      if (Math.hypot(dx, dy) > .18) drag.moved = true;
+      drag.x = dx / d; drag.y = dy / d; if (drag.moved) cap(id, drag.x * 11, drag.y * 11);
+    });
+    const end = e => { if (!drag || drag.id !== id) return; const { moved } = drag; drag = null; crossed = {}; svg.classList.remove('live'); cap(id); if (!moved && e.type === 'pointerup') press(id === 'LS' && (state.on === 'L3' || state.setup === 'fresh' && step === 2) ? 'L3' : id); };
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, end);
+  } else el.addEventListener('click', e => {
+    if (id !== 'DPAD') return press(id);
+    const r = el.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    Math.abs(x) >= Math.abs(y) ? press('DLR', Math.sign(x) || 1) : press('DUD', Math.sign(y) || 1);
+  });
+}
+$('#mac').addEventListener('click', e => {   // your own mouse, on the drawn Mac
+  const r = $('#mac svg').getBoundingClientRect();
+  mac.at((e.clientX - r.left) / r.width * 480, (e.clientY - r.top) / r.height * 304);
+  tell('Ha. Yes, your mouse still works.'); mac.do('left');
+});
+
+order();
 for (const id in labels) paint(id);
-settle(); light('A');
-new ResizeObserver(() => { cancelAnimationFrame(raf); settle(); }).observe(stage, { box: 'border-box' });
+settle(); lesson('');
+let wide = 0;
+new ResizeObserver(() => { const w = stage.clientWidth + stage.clientHeight * (raf ? 0 : 1); if (w !== wide) { wide = w; if (!raf) settle(); } }).observe(stage, { box: 'border-box' });
+roomy.addEventListener('change', settle);
 document.fonts?.ready.then(settle);
-for (const r of $$('[name=pad]')) r.addEventListener('change', () => choosePad(r.value));
-for (const r of $$('[name=setup]')) r.addEventListener('change', () => { chooseSetup(r.value); say('Setup changed.'); });
+// Stacked on a small screen, a tapped choice would change things out of view. Keys keep their place.
+let tapped = false;
+addEventListener('pointerdown', () => { tapped = true; }, true); addEventListener('keydown', () => { tapped = false; }, true);
+const reveal = () => { const say = $('.say'); if (tapped && !roomy.matches && say.getBoundingClientRect().top < 0) say.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' }); };
+for (const r of $$('[name=pad]')) r.addEventListener('change', () => { state.picked = true; choosePad(r.value); reveal(); });
+for (const r of $$('[name=setup]')) r.addEventListener('change', () => { chooseSetup(r.value); reveal(); });
+$('#all').addEventListener('click', e => {
+  state.all = !state.all;
+  stage.classList.toggle('all', state.all);
+  e.currentTarget.textContent = state.all ? 'Show just a few' : 'Show every button';
+  order(); if (labels[state.on].hidden) light(setup().cue); settle();
+});
 { // a reload can bring back other choices than the ones drawn
   const p = $('[name=pad]:checked'), s = $('[name=setup]:checked');
-  if (s && s.value !== 'browse') chooseSetup(s.value);
   if (p && p.value !== 'xbox') choosePad(p.value);
+  if (s && s.value !== 'fresh') chooseSetup(s.value);
 }
-if (!calm.matches) Object.keys(wires).forEach((id, i) => {
-  const run = $('.run', wires[id]), n = run.getTotalLength();
-  run.animate([{ strokeDasharray: `${n} ${n}`, strokeDashoffset: n }, { strokeDasharray: `${n} ${n}`, strokeDashoffset: 0 }], { duration: 900, delay: 30 * i, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
-});
 
-/* A real controller lights up the drawing. Standard layout, read by this page only. */
-const STANDARD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'VIEW', 'MENU', 'L3', , 'DUD', 'DUD', 'DLR', 'DLR'];
+/* A real controller plays too. Standard layout, read by this page only. */
+const STANDARD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'VIEW', 'MENU', 'L3', 'R3', 'DUD', 'DUD', 'DLR', 'DLR'];
 const FLIP = { A: 'B', B: 'A', X: 'Y', Y: 'X' };
-const pressed = i => (state.pad === 'switch' || state.pad === 'bitdo') && FLIP[STANDARD[i]] || STANDARD[i];
-let held = [], polling = false;
-const poll = () => {
-  const g = [...navigator.getGamepads()].find(p => p && p.connected && p.mapping === 'standard');
-  if (!g) { polling = false; held = []; for (const c of $$('.cap', svg)) c.style.transform = ''; return; }
-  g.buttons.forEach((b, i) => { const id = pressed(i); if (b.pressed && !held[i] && id) { pulse(id); $('#hello').textContent = `${spoken(id)}: ${jobWords(id)}`; } held[i] = b.pressed; });
-  [['LS', 0], ['RS', 2]].forEach(([id, a]) => {
-    const x = g.axes[a] || 0, y = g.axes[a + 1] || 0, far = Math.hypot(x, y) > .15, cap = $(`[data-d=${id}] .cap`, svg);
-    cap.style.transform = far ? `translate(${x * 9}px,${y * 9}px)` : '';
-    if (far && !held[id]) { light(id); $('#hello').textContent = `${spoken(id)}: ${jobWords(id)}`; }
-    held[id] = far;
-  });
-  requestAnimationFrame(poll);
+const name = i => (state.pad === 'switch' || state.pad === 'bitdo') && FLIP[STANDARD[i]] || STANDARD[i];
+const held = new Map();
+let polling = 0, last = 0;
+const pads = () => [...navigator.getGamepads()].filter(p => p && p.connected && p.mapping === 'standard');
+// Which demo the controller plays: the one in the middle of the window.
+const facing = () => { const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('.block'); return el && live[el.id] || null; };
+const poll = t => {
+  const all = pads(), dt = Math.min(.05, (t - last) / 1000); last = t;
+  for (const i of [...held.keys()]) if (!all.some(g => g.index === i)) { held.delete(i); letGo(); }
+  if (!all.length) { polling = 0; owner = null; svg.classList.remove('live'); return; }
+  const there = facing();
+  if (there !== owner) { letGo(); owner = there; }
+  for (const g of all) {
+    const was = held.get(g.index) || {}; held.set(g.index, was);
+    g.buttons.forEach((b, i) => {
+      if (b.pressed === !!was[i]) return;
+      was[i] = b.pressed;
+      const id = name(i);
+      if (there) return there(id, b.pressed);
+      if (!id) return;
+      if (id === 'R3') { if (b.pressed) tell('That one isn’t in this drawing, but the app can give it a job.'); return; }
+      if (state.jobs[id] === 'slow') state.slow = b.pressed;
+      if (state.jobs[id] === 'scrollheld') { state.holding = b.pressed; setLayer(b.pressed ? 'scroll' : 'pointer'); }
+      const el = $(`[data-d=${ELEMENT[id] || id}]`, svg); el.classList.toggle('down', b.pressed);
+      if (b.pressed) press(id, i === 12 || i === 14 ? -1 : 1, true);
+    });
+    [['LS', 0], ['RS', 2]].forEach(([id, a]) => {
+      const x = g.axes[a] || 0, y = g.axes[a + 1] || 0, far = Math.hypot(x, y) > .15;
+      if (there) { if (far !== !!was[id] || far) there(id, far, x, y, dt); was[id] = far; return; }
+      if (far) { cap(id, x * 10, y * 10); steer(id, x, y, dt); } else if (was[id]) { cap(id); crossed[id] = false; }
+      was[id] = far;
+    });
+  }
+  polling = requestAnimationFrame(poll);
 };
 addEventListener('gamepadconnected', e => {
-  const id = e.gamepad.id.toLowerCase();
-  const pad = /2dc8|8bitdo/.test(id) ? 'bitdo' : /054c|dualsense|dualshock|playstation/.test(id) ? 'playstation' : /057e|switch|pro controller/.test(id) ? 'switch' : /045e|xbox/.test(id) ? 'xbox' : '';
-  if (pad) { $(`[name=pad][value=${pad}]`).checked = true; choosePad(pad); }
-  $('#hello').textContent = 'Controller found. Press anything on it.';
-  if (!polling) { polling = true; poll(); }
+  const g = e.gamepad, id = g.id.toLowerCase();
+  if (g.mapping !== 'standard') return tell('Your browser sees your controller, but can’t tell its buttons apart.', undefined, 'That’s only this page. The app reads controllers through macOS. You can still click around here.');
+  const pad = /2dc8|8bitdo/.test(id) ? 'bitdo' : /(^|vendor: ?)0?54c|dualsense|dualshock|playstation/.test(id) ? 'playstation' : /(^|vendor: ?)0?57e|switch|pro controller/.test(id) ? 'switch' : /(^|vendor: ?)0?45e|xbox/.test(id) ? 'xbox' : '';
+  if (pad && !state.picked) { $(`[name=pad][value=${pad}]`).checked = true; choosePad(pad); }
+  tell('Found your controller. Use it.', undefined, 'It works on the demos further down, too.');
+  svg.classList.add('live');
+  if (!polling) { last = performance.now(); polling = requestAnimationFrame(poll); }
+});
+addEventListener('gamepaddisconnected', () => { if (!pads().length) tell('Your controller’s gone. You can still click around.'); });
 });
 
-/* Layers: the same stick, closer */
-const LAYERS = {
-  pointer: ['Pointer', 'Pointer up', 'Pointer down', 'Pointer left', 'Pointer right', 'Arrow keys'],
-  scroll: ['Scroll', 'Scroll up', 'Scroll down', 'Scroll left', 'Scroll right', 'Previous, next Space'],
-  volume: ['Volume', 'Louder', 'Quieter', '', '', 'Arrow keys'],
-  apps: ['Apps', 'Previous window', 'Next window', 'Previous app', 'Next app', 'Arrow keys'],
-  spaces: ['Spaces', 'Mission Control', 'This app’s windows', 'Space to the left', 'Space to the right', 'Arrow keys'],
-};
-const zoom = $('#zoom'), cap = $('#zoom .cap');
-let tour = 0;
-const lean = d => {
-  zoom.dataset.lean = d || '';
-  cap.style.transform = d ? `translate(${{ left: -9, right: 9 }[d] || 0}px,${{ up: -9, down: 9 }[d] || 0}px)` : '';
-};
-const setLayer = (name, walk = true) => {
-  const l = LAYERS[name];
-  ['up', 'down', 'left', 'right', 'dpad'].forEach((d, i) => {
-    const b = $(`[data-lean="${d}"].dir`) || $('#dpad-job');
-    $('.what', b).textContent = l[i + 1] || 'Nothing';
-    zoom.classList.toggle('no-' + d, !l[i + 1]);
-    if (b.matches('button')) b.disabled = !l[i + 1];
-  });
-  clearInterval(tour); lean('');
-  if (!walk || calm.matches) return;
-  const way = ['up', 'right', 'down', 'left'].filter(d => l[{ up: 1, down: 2, left: 3, right: 4 }[d]]);
-  let i = 0;
-  tour = setInterval(() => { lean(way[i++]); if (i > way.length) { clearInterval(tour); lean(''); } }, 380);
-};
-for (const r of $$('[name=layer]')) r.addEventListener('change', () => setLayer(r.value));
-for (const b of $$('.dir')) {
-  const on = () => { clearInterval(tour); lean(b.dataset.lean); };
-  b.addEventListener('pointerenter', on); b.addEventListener('focus', on); b.addEventListener('click', on);
-  b.addEventListener('pointerleave', () => lean('')); b.addEventListener('blur', () => lean(''));
-}
-$('#press-stick').addEventListener('click', () => {
-  const all = $$('[name=layer]'), at = all.findIndex(r => r.checked), to = all[(at + 1) % all.length];
-  to.checked = true; setLayer(to.value);
-  if (!calm.matches) $('#zoom .press').animate([{ transform: 'scale(1)' }, { transform: 'scale(.93)' }, { transform: 'scale(1)' }], { duration: 220 });
-  $('#layer-said').textContent = `${LAYERS[to.value][0]} layer`;
-});
-setLayer($('[name=layer]:checked').value, false);
-
-/* Which remap wins: app counts 4, layer 2, controller 1, as in the app */
-const rules = $('#rules'), RULES = $$('[data-rule]', rules);
-const routes = () => {
-  const box = rules.getBoundingClientRect(), key = $('#rule-key').getBoundingClientRect();
-  const side = key.right < RULES[0].getBoundingClientRect().left;
-  $('#rule-wires').innerHTML = RULES.map((r, i) => {
-    const q = r.getBoundingClientRect(), y = q.top + q.height / 2 - box.top, x = q.left - box.left;
-    const y0 = (key.top + key.bottom) / 2 - box.top + (side ? (i - 1.5) * 13 : 0), x0 = (side ? key.right : key.left + 22) - box.left - (side ? 8 : 0);
-    const d = side ? `M${x0},${y0} H${x0 + 34} L${Math.min(x - 12, x0 + 34 + Math.abs(y - y0))},${y} H${x}` : `M${x0},${key.bottom - box.top - 4} V${y} H${x}`;
-    return `<path d="${d}" class="${r.className}"/>`;
-  }).sort((a, b) => a.includes('wins') - b.includes('wins')).join('');
-};
-const judge = () => {
-  const pick = n => $(`[name=${n}]:checked`).value, at = { app: pick('app'), layer: pick('in-layer'), pad: pick('on-pad') };
-  let best = null, top = -1;
-  for (const r of RULES) {
-    const [kind, value] = r.dataset.rule.split(':'), fits = kind === 'any' || at[kind] === value;
-    const score = fits ? { any: 0, pad: 1, layer: 2, app: 4 }[kind] : -1;
-    r.className = fits ? 'fits' : 'misses';
-    if (score > top) { top = score; best = r; }
+/* Button names further down the page follow the controller you chose */
+part('names', () => {
+  const put = () => { for (const el of $$('[data-key]')) {
+    const id = el.dataset.key, ps = state.pad === 'playstation';
+    if (ps && el.closest('.round')) el.innerHTML = `<svg viewBox="-13 -13 26 26" class="shape" aria-hidden="true">${SHAPES[FACE[id]]}</svg><span class="sr"></span>`;
+    else el.textContent = PADS[state.pad].keys[id];
   }
-  best.className = 'wins';
-  for (const r of RULES) $('.verdict', r).textContent = r === best ? 'This one runs' : r.className === 'fits' ? 'Fits, but outranked' : 'Doesn’t apply';
-  $('#ruling').textContent = `X does this now: ${$('.does', best).textContent}.`;
-  routes();
-};
-for (const r of $$('[name=app],[name=in-layer],[name=on-pad]')) r.addEventListener('change', judge);
-judge();
-new ResizeObserver(routes).observe(rules);
+  $('#press-x').setAttribute('aria-label', 'Press ' + PADS[state.pad].keys.X); };
+  onPad.push(put); put();
+});
 
-/* The timing instrument. Presses are [down, up] in seconds; what the Mac does follows from them. */
-const scope = $('#scope'), SPAN = 4;
+/* The stick, one layer at a time */
+part('stick', () => {
+  const mac = new LittleMac($('#stick-mac')), told = $('#stick-told'), cap = $('#press-stick .cap');
+  const NAMES = { pointer: 'Pointer', scroll: 'Scroll', volume: 'Volume', apps: 'Apps', spaces: 'Desktops' };
+  const START = { pointer: 'Moves the pointer.', scroll: 'Scrolls the page.', volume: 'Up is louder. Down is quieter.', apps: 'Left and right go from app to app. Up and down go between an app’s windows.', spaces: 'Moves between desktops, and shows all your windows.' };
+  const kind = () => $('[name=layer]:checked').value;
+  const lean = (x, y) => { cap.style.transform = x || y ? `translate(${x * 9}px,${y * 9}px)` : ''; };
+  const change = () => { mac.reset(); mac.job(NAMES[kind()]); told.textContent = START[kind()]; };
+  const next = () => { const to = $(`[name=layer][value=${kind() === 'scroll' ? 'pointer' : 'scroll'}]`); to.checked = true; change(); told.textContent = `Click. ${START[to.value]}`; };
+  const push = dir => { lean({ left: -1, right: 1 }[dir] || 0, { up: -1, down: 1 }[dir] || 0); setTimeout(lean, 260); told.textContent = mac.stick(kind(), dir); };
+  for (const r of $$('[name=layer]')) r.addEventListener('change', change);
+  for (const b of $$('.dir')) b.addEventListener('click', () => push(b.dataset.lean));
+  $('#press-stick').addEventListener('click', next);
+  change(); told.textContent = 'Push it a way, or press it in the middle.';
+  let over = false;
+  live.stick = (id, down, x, y, dt) => {
+    if (id === 'L3' && down) return next();
+    if (id !== 'LS' && id !== 'RS') return;
+    lean(down ? x : 0, down ? y : 0);
+    if (!down) { over = false; return; }
+    if (kind() === 'pointer') mac.move(x * 330 * dt, y * 330 * dt);
+    else if (kind() === 'scroll') mac.scroll(y * 420 * dt);
+    else if (kind() === 'volume') mac.loud(-y * 60 * dt);
+    else if (!over && Math.hypot(x, y) > .6) { over = true; told.textContent = mac.stick(kind(), Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up'); }
+  };
+});
+
+/* One button, two apps, and which remap wins: app counts 4, layer 2, controller 1, as in the app */
+part('apps', () => {
+  const mac = new LittleMac($('#apps-mac')), told = $('#apps-told');
+  const x = () => PADS[state.pad].keys.X, front = () => $('[name=front]:checked').value;
+  const start = () => { mac.reset(front()); mac.tabs = ['Octopus', 'Bread', 'Cuttlefish']; mac.tab = 1; mac.show(); };
+  const enter = () => { start(); told.textContent = `Press ${x()}.`; };
+  const go = () => { if (front() === 'web' && mac.tabs[0] === 'New tab') start(); told.textContent = mac.do(front() === 'web' ? 'close' : 'mission'); };
+  for (const r of $$('[name=front]')) r.addEventListener('change', enter);
+  $('#press-x').addEventListener('click', go);
+  enter();
+  live.apps = (id, down) => { if (id === 'X' && down) go(); };
+  const RULES = $$('[data-rule]');
+  const judge = () => {
+    const pick = n => $(`[name=${n}]:checked`).value, at = { app: pick('app'), layer: pick('in-layer'), pad: pick('on-pad') };
+    let best = null, top = -1;
+    for (const r of RULES) {
+      const [kind, value] = r.dataset.rule.split(':'), fits = kind === 'any' || at[kind] === value, score = fits ? { any: 0, pad: 1, layer: 2, app: 4 }[kind] : -1;
+      r.className = fits ? 'fits' : 'misses';
+      if (score > top) { top = score; best = r; }
+    }
+    best.className = 'wins';
+    for (const r of RULES) $('.verdict', r).textContent = r === best ? 'This one’s used' : r.className === 'fits' ? 'Fits too, but another is closer' : 'Not right now';
+    $('#ruling').textContent = `Right now, ${x()} is “${$('.does', best).textContent}”.`;
+  };
+  for (const r of $$('[name=app],[name=in-layer],[name=on-pad]')) r.addEventListener('change', judge);
+  judge();
+  onPad.push(() => {   // quietly: the change was made further up the page
+    const said = [told, $('#ruling')];
+    for (const e of said) e.setAttribute('aria-live', 'off');
+    judge(); enter();
+    setTimeout(() => { for (const e of said) e.removeAttribute('aria-live'); }, 500);
+  });
+});
+
+/* Easier on your hands. Presses are [down, up] in seconds; what the Mac does follows from them. */
+part('hands', () => {
+const mac = new LittleMac($('#hands-mac')), scope = $('#scope'), told = $('#scope-said'), ring = $('#ring'), helper = $('#hold-for-me'), SPAN = 4;
 const MODES = {
-  hold: { say: 'Tap it for a right click. Hold it to jump to the last app.', eg: [[.45, .6], [1.7, 2.75]], slider: ['Counts as held after', .15, 1, .05, .3, v => v.toFixed(2) + ' s'] },
-  lock: { say: 'Press once and the mouse button stays down. Press again to let go.', eg: [[.5, .65], [2.7, 2.85]] },
-  repeat: { say: 'Keep holding and the key repeats, at your Mac’s own key repeat speed.', eg: [[.45, .55], [1.3, 3.2]] },
-  slow: { say: 'The pointer slows down while you hold the button, for small targets.', eg: [[1, 2.9]], slider: ['Slow mode speed', 10, 80, 5, 35, v => v + '%'] },
+  lock: { app: 'files', say: 'Press once to pick up the photo.', eg: [[.5, .65], [2.7, 2.85]] },
+  slow: { app: 'web', say: 'Hold it, and watch the pointer.', help: 'Hold it for me', eg: [[1, 2.9]], slider: ['Speed in slow mode', 10, 80, 5, 35, v => v + '%', 'Slower', 'Faster'] },
+  hold: { app: 'web', say: 'Tap it. Then try holding it.', help: 'Hold it for me', eg: [[.45, .6], [1.7, 2.75]], slider: ['Counts as held after', .15, 1, .05, .3, v => v.toFixed(2) + ' s', 'Sooner', 'Later'] },
+  repeat: { app: 'notes', say: 'Hold it to rub out the note.', help: 'Hold it for me', eg: [[.45, .55], [1.3, 3.2]] },
 };
-let mode = 'hold', presses = [], zero = 0, live = 0, down = false, stopped = 0;
+let mode = 'lock', presses = [], zero = 0, running = 0, down = false, stopped = 0, timer = 0, done = 0, dir = 1, before = 0, had = 0;
 const setting = { hold: .3, slow: 35 };
-const mac = (list, end) => {   // blocks of [from, to, height 0...1, words]
+const outcome = (list, end) => {   // blocks of [from, to, height 0...1, words]
   const out = [];
   if (mode === 'slow') {
     let at = -9;
@@ -521,10 +685,7 @@ const mac = (list, end) => {   // blocks of [from, to, height 0...1, words]
     out.push([at, end, 1, 'Full speed']);
     return out;
   }
-  if (mode === 'lock') {
-    for (let i = 0; i < list.length; i += 2) out.push([list[i][0], list[i + 1] ? list[i + 1][0] : end, 1, 'Mouse button down']);
-    return out;
-  }
+  if (mode === 'lock') { for (let i = 0; i < list.length; i += 2) out.push([list[i][0], list[i + 1] ? list[i + 1][0] : end, 1, 'Mouse button down']); return out; }
   for (const [a, b] of list) {
     const stop = b ?? end;
     if (mode === 'hold') {
@@ -534,96 +695,167 @@ const mac = (list, end) => {   // blocks of [from, to, height 0...1, words]
   }
   return out;
 };
-const trace = (blocks, left, w, y0, h, base, open) => {
+const trace = (blocks, left, w, y0, h, high, open) => {
   const X = t => clamp((t - left) / SPAN * w, 0, w).toFixed(1);
-  let d = `M0,${y0 - (base ? h : 0)}`;
-  for (const [a, b, v] of blocks) if (b > left && a < left + SPAN) d += ` H${X(a)} V${(y0 - h * v).toFixed(1)} H${X(b)}` + (base || open && b === blocks[blocks.length - 1][1] ? '' : ` V${y0}`);
+  let d = `M0,${y0 - (high ? h : 0)}`;
+  for (const [a, b, v] of blocks) if (b > left && a < left + SPAN) d += ` H${X(a)} V${(y0 - h * v).toFixed(1)} H${X(b)}` + (high || open && b === blocks[blocks.length - 1][1] ? '' : ` V${y0}`);
   return d;
 };
 const draw = () => {
-  const w = scope.clientWidth, H = 250, own = presses.length > 0, t = live ? performance.now() / 1000 - zero : own ? stopped : SPAN, left = Math.max(0, t - SPAN);
+  const w = scope.clientWidth;
+  if (!w) return;   // the timing is folded away
+  const HH = 250, own = presses.length > 0, t = running ? performance.now() / 1000 - zero : own ? stopped : SPAN, left = Math.floor(Math.max(0, t - .001) / SPAN) * SPAN * (own ? 1 : 0);   // a full chart starts again at the left
   const list = own ? presses : MODES[mode].eg, end = t;
-  const mine = list.map(([a, b = end]) => [a, b, 1, '']), its = mac(list, end);
-  const X = v => (v - left) / SPAN * w;
+  const mine = list.map(([a, b = end]) => [a, b, 1, '']), its = outcome(list, end), X = v => (v - left) / SPAN * w;
   let s = '';
-  for (let k = Math.ceil(left * 2); k <= (left + SPAN) * 2; k++) s += `<path class="tick${k % 2 ? '' : ' s'}" d="M${X(k / 2).toFixed(1)},14 V${H - 24}"/>`;
+  for (let k = left * 2; k <= (left + SPAN) * 2; k++) s += `<path class="tick${k % 2 ? '' : ' s'}" d="M${X(k / 2).toFixed(1)},14 V${HH - 24}"/>`;
   if (mode === 'hold') for (const [a, b = end] of list) {
     const e = Math.min(a + setting.hold, end);
-    if (e > left) s += `<rect class="wait" x="${Math.max(0, X(a)).toFixed(1)}" y="40" width="${Math.max(0, X(e) - Math.max(0, X(a))).toFixed(1)}" height="${H - 84}"/>`;
+    if (e > left) s += `<rect class="wait" x="${Math.max(0, X(a)).toFixed(1)}" y="40" width="${Math.max(0, X(e) - Math.max(0, X(a))).toFixed(1)}" height="${HH - 84}"/>`;
   }
-  const flat = own ? Math.min(w, X(end)) : w;
-  s += `<g><path class="you" d="${trace(mine, left, w, 100, 52)} H${flat}"/><path class="its" d="${trace(its, left, w, 206, 52, mode === 'slow', mode === 'lock' && list.length % 2)} H${flat}"/></g>`;
-  let last = -99, row = 142;
-  for (const [a, b, v, words] of its) if (words) {
+  const flat = own ? clamp(X(end), 0, w) : w;
+  s += `<path class="you" d="${trace(mine, left, w, 100, 52)} H${flat}"/><path class="its" d="${trace(its, left, w, 206, 52, mode === 'slow', mode === 'lock' && list.length % 2)} H${flat}"/>`;
+  let was = -99, row = 142;
+  for (const [a, b, v, text] of its) if (text && b > left) {
     const x = clamp(X(Math.max(a, left)) + (mode === 'slow' || mode === 'lock' ? 10 : 0), 4, w - 110);
-    if (b > left) { row = x - last > 96 || row === 122 ? 142 : 122; s += `<text x="${x.toFixed(1)}" y="${mode === 'slow' && v < 1 ? 206 - 52 * v - 10 : row}">${words}</text>`; last = x; }
+    row = x - was > 96 || row === 122 ? 142 : 122; was = x;
+    s += `<text x="${x.toFixed(1)}" y="${mode === 'slow' && v < 1 ? 206 - 52 * v - 10 : row}">${text}</text>`;
   }
-  scope.innerHTML = s;
-  scope.setAttribute('viewBox', `0 0 ${w} ${H}`);
+  scope.innerHTML = s; scope.setAttribute('viewBox', `0 0 ${w} ${HH}`);
 };
 const loop = () => {
-  draw();
-  const t = performance.now() / 1000 - zero, last = presses.length ? presses[presses.length - 1][1] ?? t : 0;
-  const locked = mode === 'lock' && presses.length % 2;
-  if (down || t - last < (locked ? 20 : 2.2)) live = requestAnimationFrame(loop);
-  else { stopped = t; live = 0; draw(); }   // leaves your own presses on the chart
+  const t = performance.now() / 1000 - zero, p = presses[presses.length - 1], held = t - p[0];
+  if (mode === 'hold' && down) {
+    ring.style.strokeDasharray = `${Math.min(100, held / setting.hold * 100)} 100`;
+    if (held >= setting.hold && !done) { done = 1; mac.do('lastapp'); told.textContent = 'Held: the last app.'; }
+  }
+  if (mode === 'repeat' && down) { const n = outcome([p], t).length; while (done < n) { done++; mac.do('bksp'); } }
+  if (mode === 'slow' && !calm.matches) { const v = 260 * (down ? setting.slow / 100 : 1) * (t - before); if (mac.px + v * dir > 450) dir = -1; if (mac.px + v * dir < 20) dir = 1; mac.at(mac.px + v * dir, 170); }
+  before = t;
+  if (!calm.matches || !running) draw();
+  if (down || t - (p[1] ?? t) < 2.2) running = requestAnimationFrame(loop);
+  else { stopped = t; running = 0; draw(); }   // leaves your own presses on the chart
 };
-const press = () => {
+const jump = far => { if (mac.px + far * dir > 450 || mac.px + far * dir < 20) dir = -dir; mac.at(mac.px + far * dir, 170); };   // reduced motion: steps instead
+const push = () => {
   if (down) return;
   const t = performance.now() / 1000;
-  if (!live) { zero = t - .5; presses = []; }
-  down = true; presses.push([t - zero]);
+  if (!running && !(mode === 'lock' && presses.length % 2)) { zero = t - .5; presses = []; before = .5; }
+  down = true; done = 0; had = mac.text.length; presses.push([t - zero]);
   $('#big').classList.add('down');
-  if (!live) loop();
+  if (mode === 'lock') {
+    const picked = presses.length % 2;
+    picked ? mac.lift() : mac.drop();
+    $('#big').setAttribute('aria-pressed', !!picked);
+    told.textContent = picked ? 'Picked up. No need to hold on.' : 'Dropped.';
+  } else if (mode === 'slow') { if (calm.matches) jump(120 * setting.slow / 100); told.textContent = calm.matches ? 'Slowed: a small step.' : 'Slow and steady.'; }
+  if (!running) loop();
 };
 const release = () => {
   if (!down) return;
-  down = false;
+  down = false; clearTimeout(timer); ring.style.strokeDasharray = '';
   const p = presses[presses.length - 1];
   p[1] = Math.max(p[0] + .03, performance.now() / 1000 - zero);
   $('#big').classList.remove('down');
   const held = p[1] - p[0];
-  $('#scope-said').textContent = mode === 'hold' ? `Held for ${held.toFixed(2)} s: ${held >= setting.hold ? 'last app' : 'right click'}.`
-    : mode === 'lock' ? (presses.length % 2 ? 'Mouse button is down. Press again to let go.' : 'Mouse button let go.')
-    : mode === 'repeat' ? `Held for ${held.toFixed(2)} s: Backspace ${mac([p], p[1]).length === 1 ? 'once' : mac([p], p[1]).length + ' times'}.` : 'Back to full speed.';
+  if (mode === 'hold') { if (held < setting.hold) { mac.do('right'); told.textContent = 'Tapped: a right click.'; } else if (!done) { mac.do('lastapp'); told.textContent = 'Held: the last app.'; } }
+  else if (mode === 'repeat') { const n = outcome([p], p[1]).length; while (done < n) { done++; mac.do('bksp'); } const gone = had - mac.text.length; told.textContent = !mac.text ? 'The whole note’s gone.' : `${gone === 1 ? 'One letter' : gone + ' letters'} gone.`; if (!mac.text) setTimeout(() => { if (mode === 'repeat' && !down) mac.reset('notes'); }, 900); }
+  else if (mode === 'slow') { if (calm.matches) jump(120); told.textContent = calm.matches ? 'Full speed: the same push goes further.' : 'Back to full speed.'; }
 };
 const big = $('#big');
-big.addEventListener('pointerdown', e => { if (e.button === 0) { big.setPointerCapture(e.pointerId); press(); } });
+big.addEventListener('pointerdown', e => { if (e.button === 0) { big.setPointerCapture(e.pointerId); push(); } });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) big.addEventListener(t, release);
 big.addEventListener('contextmenu', e => e.preventDefault());
-big.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) press(); } });
-big.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') release(); });
-big.addEventListener('click', e => { if (e.detail === 0 && !down) { press(); setTimeout(release, 90); } });   // screen readers and switches
-$('#hold-for-me').addEventListener('click', () => { if (down) return; press(); setTimeout(release, 1100); });
+big.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) push(); } });
+big.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); release(); } });
+big.addEventListener('click', e => { if (e.detail === 0 && !down) { push(); timer = setTimeout(release, 90); } });   // screen readers and switches
+helper.addEventListener('click', () => { if (down) return; push(); timer = setTimeout(release, 1300); });
+live.hands = (id, on) => { if (id === 'B') on ? push() : release(); };
 const slider = $('#scope-slider');
 const setMode = m => {
-  mode = m; cancelAnimationFrame(live); live = 0; presses = []; down = false; big.classList.remove('down');
-  $('#mode-say').textContent = MODES[m].say; $('#scope-said').textContent = 'An example. Press the button to make your own.';
+  mode = m; cancelAnimationFrame(running); clearTimeout(timer); running = 0; presses = []; down = false; big.classList.remove('down'); ring.style.strokeDasharray = '';
+  m === 'lock' ? big.setAttribute('aria-pressed', 'false') : big.removeAttribute('aria-pressed');
+  mac.reset(MODES[m].app); if (m === 'files') mac.file(110, 130);
+  told.textContent = MODES[m].say; helper.hidden = !MODES[m].help;
   const s = MODES[m].slider;
   $('#scope-tune').hidden = !s;
-  if (s) { $('#scope-tune .name').textContent = s[0]; [slider.min, slider.max, slider.step] = [s[1], s[2], s[3]]; slider.value = setting[m]; $('#scope-tune output').textContent = s[5](setting[m]); slider.setAttribute('aria-valuetext', s[5](setting[m])); }
+  if (s) {
+    $('#scope-tune label').textContent = s[0]; [slider.min, slider.max, slider.step] = [s[1], s[2], s[3]]; slider.value = setting[m]; slider.dataset.by = s[3]; slider.dataset.less = s[6]; slider.dataset.more = s[7];
+    slider.dispatchEvent(new Event('named')); show();
+  }
   draw();
 };
-slider.addEventListener('input', () => { setting[mode] = +slider.value; const s = MODES[mode].slider[5](+slider.value); $('#scope-tune output').textContent = s; slider.setAttribute('aria-valuetext', s); if (!live) draw(); });
+const show = () => { const s = MODES[mode].slider[5](+slider.value); $('#scope-tune output').textContent = s; slider.setAttribute('aria-valuetext', s); };
+slider.addEventListener('input', () => { setting[mode] = +slider.value; show(); if (!running) draw(); });
 for (const r of $$('[name=mode]')) r.addEventListener('change', () => setMode(r.value));
+const label = () => big.setAttribute('aria-label', `${PADS[state.pad].keys.B} button`);
+label(); onPad.push(label);
 setMode($('[name=mode]:checked').value);
-new ResizeObserver(() => { if (!live) draw(); }).observe(scope.parentNode);
+new ResizeObserver(() => { if (!running) draw(); }).observe(scope.parentNode);
+});
 
-/* The scroll curve, with the app's own arithmetic */
-const curve = $('#curve');
-const tune = () => {
-  const v = n => +$('#t-' + n).value, dz = v('dead') / 100, k = v('curve'), top = v('top');
-  const W = 560, H = 360, pts = [];
-  for (let i = 0; i <= 80; i++) { const x = i / 80, t = Math.max(0, (x - dz) / (1 - dz)); pts.push(`${(x * W).toFixed(1)},${(H - Math.pow(t, k) * top / 6000 * H).toFixed(1)}`); }
-  $('.plot', curve).setAttribute('d', 'M' + pts.join('L'));
-  $('.dead', curve).setAttribute('width', dz * W);
-  const half = Math.pow(Math.max(0, (.5 - dz) / (1 - dz)), k) * top, y = H - half / 6000 * H;
-  $('.half', curve).setAttribute('d', `M${W / 2},${H} V${y} H0`);
-  $('.at', curve).setAttribute('cy', y);
-  const set = (n, text) => { $('#t-' + n).setAttribute('aria-valuetext', text); $(`[for=t-${n}] output`).textContent = text; };
-  set('dead', v('dead') + '%'); set('curve', k.toFixed(1) + (k <= 1 ? ', linear' : k >= 3.5 ? ', precise' : '')); set('top', top.toLocaleString('en-US') + ' px/s');
-  $('#half-speed').textContent = Math.round(half).toLocaleString('en-US');
-};
-for (const id of ['dead', 'curve', 'top']) $('#t-' + id).addEventListener('input', tune);
-tune();
+/* Scrolling, with the app's own arithmetic */
+part('feel', () => {
+  const mac = new LittleMac($('#feel-mac')), told = $('#feel-told'), curve = $('#curve');
+  mac.job('Scroll');
+  const v = n => +$('#t-' + n).value;
+  const speed = x => Math.pow(Math.max(0, (x - v('dead') / 100) / (1 - v('dead') / 100)), v('curve')) * v('top');
+  const tune = () => {
+    const pts = [];
+    for (let i = 0; i <= 80; i++) pts.push(`${(i * 7).toFixed(1)},${(360 - speed(i / 80) / 6000 * 360).toFixed(1)}`);
+    $('.plot', curve).setAttribute('d', 'M' + pts.join('L')); $('.dead', curve).setAttribute('width', v('dead') * 5.6);
+    const set = (n, text) => { $('#t-' + n).setAttribute('aria-valuetext', text); $(`output[for=t-${n}]`).textContent = text; };
+    set('dead', v('dead') + '%'); set('curve', v('curve').toFixed(1)); set('top', v('top').toLocaleString('en-US') + ' px/s');
+  };
+  let raf = 0;
+  const roll = x => {
+    cancelAnimationFrame(raf);
+    const px = speed(x), t0 = performance.now(), D = 1100;
+    told.textContent = `${x < 1 ? 'Easy does it' : 'Off it goes'}: ${Math.round(px).toLocaleString('en-US')} px a second.`;
+    if (mac.y > 340) { mac.y = 0; mac.show(); }
+    if (calm.matches) return mac.scroll(px * .3);
+    let was = t0;
+    const go = t => { mac.scroll(px * .3 * Math.max(0, t - was) / 1000); was = t; if (t - t0 < D) raf = requestAnimationFrame(go); };
+    raf = requestAnimationFrame(go);
+  };
+  for (const b of $$('[data-push]')) b.addEventListener('click', () => roll(+b.dataset.push));
+  live.feel = (id, on, x, y, dt) => { if ((id === 'LS' || id === 'RS') && on) mac.scroll(Math.sign(y) * speed(Math.min(1, Math.abs(y))) * .3 * dt); };
+  for (const id of ['dead', 'curve', 'top']) $('#t-' + id).addEventListener('input', tune);
+  tune();
+});
+
+/* Plus and minus beside every slider, so nothing needs a drag */
+part('sliders', () => {
+  for (const r of $$('input[type=range]')) {
+    const row = document.createElement('div'); row.className = 'slide-row';
+    const lab = r.labels[0], said = document.createElement('span'); lab.id ||= r.id + '-l'; said.className = 'sr'; said.setAttribute('role', 'status'); r.replaceWith(row); row.after(said);
+    const make = (sign, d) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-describedby', lab.id); b.innerHTML = `<svg viewBox="-9 -9 18 18" aria-hidden="true"><path d="${d}"/></svg>`; b.addEventListener('click', () => { r.value = +r.value + sign * r.dataset.by; r.dispatchEvent(new Event('input')); said.textContent = r.getAttribute('aria-valuetext'); }); return b; };
+    const less = make(-1, 'M-7,0 H7'), more = make(1, 'M-7,0 H7 M0,-7 V7');
+    const name = () => { less.setAttribute('aria-label', r.dataset.less || 'Less'); more.setAttribute('aria-label', r.dataset.more || 'More'); };
+    r.addEventListener('named', name); name();
+    row.append(less, r, more);
+  }
+});
+
+/* Getting it: what happens after the click, or a way to your Mac from a phone */
+part('download', () => {
+  const phone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+  for (const a of $$('[data-get]')) {
+    const box = $('[data-got]', a.closest('section'));
+    if (phone) {
+      a.textContent = 'Send this to my Mac';
+      a.addEventListener('click', async e => {
+        e.preventDefault();
+        const url = $('link[rel=canonical]').href;
+        try {
+          if (navigator.share) return await navigator.share({ title: 'InputParty', url });
+          await navigator.clipboard.writeText(url); box.innerHTML = '<p><b>Link copied.</b> Open it on your Mac.</p>';
+        } catch (err) { if (err.name !== 'AbortError') box.innerHTML = `<p>On your Mac, go to <b>${url.replace('https://', '')}</b></p>`; }
+      });
+    } else a.addEventListener('click', () => {
+      box.innerHTML = '<p><b>InputParty is downloading.</b></p><ol><li>Look in your Downloads folder. If you see InputParty.zip, double-click it.</li><li>Move InputParty to Applications and open it.</li><li>Setup takes it from there.</li></ol>';
+    });
+  }
+});
+document.documentElement.classList.add('ready');
 })();

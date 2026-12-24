@@ -28,6 +28,10 @@ Do these in order. Telling GitHub first means nobody else can claim the domain i
 
    On Cloudflare, set each one to *DNS only* (the gray cloud), or GitHub can't make the certificate.
 4. **Wait, then turn on HTTPS.** Back in the Pages settings, tick *Enforce HTTPS* once GitHub allows it. That can take from a few minutes to a day. Browsers only open `.app` addresses over HTTPS, so the site won't load at the new address until then. The old address works until step 2, and forwards to the new one after it.
-5. **Update the addresses in the page.** In `docs/index.html`, change `https://gourneau.github.io/inputparty/` to `https://inputparty.app/` (the `og:url` and `og:image` lines), and change the website link on the repo's front page.
+5. **Update the addresses in the page.** In `docs/index.html`, change `https://gourneau.github.io/inputparty/` to `https://inputparty.app/` (the `canonical`, `og:url` and `og:image` lines), and change the website link on the repo's front page.
 
 To check the DNS: `dig +short inputparty.app` should print the four 185.199 numbers.
+
+## The picture shown when the site is shared
+
+It's `docs/assets/share.jpg`. To change it, edit `docs/assets/card.html`, open it in a 1200 by 630 window, and save a picture of it.
